@@ -66,3 +66,19 @@ test("гость переходит к выбору типа встречи и �
   const returnedHtml = await returned.text();
   assert.ok(returnedHtml.includes(homeHeading));
 });
+
+test("владелец приходит с главной на страницу создания типа встречи", async () => {
+  const home = await fetch(origin);
+  assert.equal(home.status, 200);
+  const html = await home.text();
+  const owner = html.match(/<a\b[^>]*\shref="([^"]+)"[^>]*>Для владельца<\/a>/);
+  assert.ok(owner, "На главной есть ссылка «Для владельца»");
+  const destination = new URL(owner[1], home.url);
+  assert.equal(destination.href, origin + "/owner");
+
+  const page = await fetch(destination);
+  assert.equal(page.status, 200);
+  const content = await page.text();
+  assert.ok(content.includes("<h1>Для владельца</h1>"));
+  assert.match(content, /<script\b[^>]*type="module"[^>]*src="\/src\/owner\.tsx"[^>]*><\/script>/);
+});

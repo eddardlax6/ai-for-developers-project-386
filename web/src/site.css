@@ -59,6 +59,13 @@ a {
 .primary:hover { background: #164b3d; }
 a:focus-visible { outline: 3px solid #92641f; outline-offset: 4px; }
 
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem 1.5rem;
+}
+
 /* Каталог типов встреч */
 .meeting-types {
   margin: 0 0 2.25rem;
@@ -97,3 +104,82 @@ a:focus-visible { outline: 3px solid #92641f; outline-offset: 4px; }
 }
 
 .error { color: #8a2b1e; }
+
+/* Форма нового типа встречи на странице владельца */
+.meeting-type-form {
+  margin: 1.5rem 0 2.25rem;
+  display: grid;
+  gap: 1.25rem;
+}
+
+.meeting-type-form h2 {
+  margin: 0;
+  max-width: none;
+  font-size: 1.35rem;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+
+.meeting-type-form .field {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.meeting-type-form label {
+  font-weight: 650;
+}
+
+.meeting-type-form input,
+.meeting-type-form textarea {
+  font: inherit;
+  color: inherit;
+  padding: 0.6rem 0.8rem;
+  background: #fff;
+  border: 1px solid #a9bcb0;
+  border-radius: 0.6rem;
+}
+
+.meeting-type-form textarea { resize: vertical; }
+
+.meeting-type-form input:focus-visible,
+.meeting-type-form textarea:focus-visible {
+  outline: 3px solid #92641f;
+  outline-offset: 2px;
+}
+
+.meeting-type-form [aria-invalid="true"] { border-color: #8a2b1e; }
+
+.meeting-type-form .hint,
+.meeting-type-form .field-error {
+  margin: 0;
+  max-width: none;
+  font-size: 0.95rem;
+  line-height: 1.4;
+}
+
+.meeting-type-form .hint { color: #465e59; }
+.meeting-type-form .field-error { color: #8a2b1e; font-weight: 650; }
+
+.meeting-type-form button {
+  justify-self: start;
+  padding: 0.9rem 1.5rem;
+  font: inherit;
+  font-weight: 650;
+  color: white;
+  background: #216653;
+  border: 0;
+  border-radius: 0.65rem;
+  cursor: pointer;
+}
+
+.meeting-type-form button:hover { background: #164b3d; }
+.meeting-type-form button:focus-visible { outline: 3px solid #92641f; outline-offset: 4px; }
+.meeting-type-form button:disabled { opacity: 0.6; cursor: wait; }
+
+.success {
+  display: block;
+  margin: 0 0 2.25rem;
+  max-width: none;
+  color: #175441;
+  font-weight: 650;
+}
