@@ -2,7 +2,9 @@ package calendar
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"time"
@@ -22,6 +24,27 @@ type apiError struct {
 	Code        string       `json:"code"`
 	Message     string       `json:"message"`
 	FieldErrors []fieldError `json:"fieldErrors,omitempty"`
+}
+
+// errBodyOutsideContract — тело запроса не разбирается как объявленная модель: ответ 400 без ошибок полей.
+var errBodyOutsideContract = errors.New("request body does not match the contract")
+
+/*
+decodeStrict разбирает тело запроса в структуру-указатель строго по контракту: не JSON, неизвестное поле,
+тело длиннее limit или лишний объект после тела дают errBodyOutsideContract. Обязательность полей
+проверяет вызывающий — он знает, какие поля обязательны.
+*/
+func decodeStrict(w http.ResponseWriter, r *http.Request, limit int64, target any) error {
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(target); err != nil {
+		return errBodyOutsideContract
+	}
+	// После объекта в теле ничего не должно быть: второй вызов Decode обязан встретить конец ввода.
+	if decoder.Decode(new(json.RawMessage)) != io.EOF {
+		return errBodyOutsideContract
+	}
+	return nil
 }
 
 // NewHandler собирает маршруты API поверх хранилища; now — внедрённые часы для расчёта слотов.

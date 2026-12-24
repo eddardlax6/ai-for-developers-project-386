@@ -114,13 +114,10 @@ func TestCreateMeetingTypeRejectsInvalidFields(t *testing.T) {
 		{"id longer than 64 characters", meetingTypeJSON(strings.Repeat("a", 65), "Знакомство", "Обсудим задачу", 30), []string{"id"}},
 		{"empty title", meetingTypeJSON("intro", "", "Обсудим задачу", 30), []string{"title"}},
 		{"whitespace-only title", meetingTypeJSON("intro", " \t\n ", "Обсудим задачу", 30), []string{"title"}},
-		{"title longer than 120 characters", meetingTypeJSON("intro", strings.Repeat("я", 121), "Обсудим задачу", 30), []string{"title"}},
 		{"empty description", meetingTypeJSON("intro", "Знакомство", "", 30), []string{"description"}},
 		{"whitespace-only description", meetingTypeJSON("intro", "Знакомство", " \t\n ", 30), []string{"description"}},
-		{"description longer than 2000 characters", meetingTypeJSON("intro", "Знакомство", strings.Repeat("я", 2001), 30), []string{"description"}},
 		{"zero duration", meetingTypeJSON("intro", "Знакомство", "Обсудим задачу", 0), []string{"durationMinutes"}},
 		{"negative duration", meetingTypeJSON("intro", "Знакомство", "Обсудим задачу", -5), []string{"durationMinutes"}},
-		{"duration longer than a working day", meetingTypeJSON("intro", "Знакомство", "Обсудим задачу", 541), []string{"durationMinutes"}},
 		{"several invalid fields are reported together", meetingTypeJSON("", "", "", 0), []string{"id", "title", "description", "durationMinutes"}},
 	}
 	for _, tc := range cases {
@@ -145,7 +142,11 @@ func TestCreateMeetingTypeRejectsInvalidFields(t *testing.T) {
 	}
 }
 
-func TestCreateMeetingTypeAcceptsLimits(t *testing.T) {
+/*
+Ограничений длины и верхней границы длительности нет — спецификация требует только обязательности
+и положительного целого; защита от чрезмерных тел остаётся лимитом размера запроса.
+*/
+func TestCreateMeetingTypeAcceptsLongTextsAndAnyPositiveDuration(t *testing.T) {
 	cases := []struct {
 		name string
 		body string
@@ -154,18 +155,24 @@ func TestCreateMeetingTypeAcceptsLimits(t *testing.T) {
 		{"id of 64 characters with letters, digits, hyphen and underscore",
 			meetingTypeJSON("intro_2024-"+strings.Repeat("a", 53), "Знакомство", "Обсудим задачу", 30),
 			meetingTypeBody{ID: "intro_2024-" + strings.Repeat("a", 53), Title: "Знакомство", Description: "Обсудим задачу", DurationMinutes: 30}},
-		{"title of 120 characters",
-			meetingTypeJSON("intro", strings.Repeat("я", 120), "Обсудим задачу", 30),
-			meetingTypeBody{ID: "intro", Title: strings.Repeat("я", 120), Description: "Обсудим задачу", DurationMinutes: 30}},
-		{"description of 2000 characters",
-			meetingTypeJSON("intro", "Знакомство", strings.Repeat("я", 2000), 30),
-			meetingTypeBody{ID: "intro", Title: "Знакомство", Description: strings.Repeat("я", 2000), DurationMinutes: 30}},
+		{"title of 5000 characters",
+			meetingTypeJSON("intro", strings.Repeat("я", 5000), "Обсудим задачу", 30),
+			meetingTypeBody{ID: "intro", Title: strings.Repeat("я", 5000), Description: "Обсудим задачу", DurationMinutes: 30}},
+		{"description of 10 000 characters",
+			meetingTypeJSON("intro", "Знакомство", strings.Repeat("я", 10_000), 30),
+			meetingTypeBody{ID: "intro", Title: "Знакомство", Description: strings.Repeat("я", 10_000), DurationMinutes: 30}},
 		{"duration of one minute",
 			meetingTypeJSON("intro", "Знакомство", "Обсудим задачу", 1),
 			meetingTypeBody{ID: "intro", Title: "Знакомство", Description: "Обсудим задачу", DurationMinutes: 1}},
 		{"duration of a working day",
 			meetingTypeJSON("intro", "Знакомство", "Обсудим задачу", 540),
 			meetingTypeBody{ID: "intro", Title: "Знакомство", Description: "Обсудим задачу", DurationMinutes: 540}},
+		{"duration longer than a working day",
+			meetingTypeJSON("intro", "Знакомство", "Обсудим задачу", 541),
+			meetingTypeBody{ID: "intro", Title: "Знакомство", Description: "Обсудим задачу", DurationMinutes: 541}},
+		{"duration of the whole int32 range",
+			meetingTypeJSON("intro", "Знакомство", "Обсудим задачу", 2147483647),
+			meetingTypeBody{ID: "intro", Title: "Знакомство", Description: "Обсудим задачу", DurationMinutes: 2147483647}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -200,6 +207,7 @@ func TestCreateMeetingTypeRejectsBodyOutsideContract(t *testing.T) {
 		{"fractional duration", `{"id":"intro","title":"Знакомство","description":"Обсудим задачу","durationMinutes":30.5}`},
 		{"duration as string", `{"id":"intro","title":"Знакомство","description":"Обсудим задачу","durationMinutes":"30"}`},
 		{"duration in exponent notation", `{"id":"intro","title":"Знакомство","description":"Обсудим задачу","durationMinutes":3e1}`},
+		{"duration beyond int32 declared by the contract", `{"id":"intro","title":"Знакомство","description":"Обсудим задачу","durationMinutes":2147483648}`},
 		{"title as number", `{"id":"intro","title":1,"description":"Обсудим задачу","durationMinutes":30}`},
 		{"two JSON objects", valid + valid},
 		{"body larger than the limit", `{"id":"intro","title":"Знакомство","description":"` + strings.Repeat("a", 70<<10) + `","durationMinutes":30}`},
