@@ -25,6 +25,16 @@ export function formatMoscowTime(startsAt: string): string {
   return `${hour}:${minute}`;
 }
 
+// formatMoscowInterval показывает интервал встречи по Москве: «10:00–11:00».
+export function formatMoscowInterval(startsAt: string, endsAt: string): string {
+  return `${formatMoscowTime(startsAt)}–${formatMoscowTime(endsAt)}`;
+}
+
+// addMinutes сдвигает метку на целое число минут и возвращает метку в UTC (ISO) — как метки из API.
+export function addMinutes(startsAt: string, minutes: number): string {
+  return new Date(new Date(startsAt).getTime() + minutes * 60_000).toISOString();
+}
+
 // formatDayLabel подписывает календарную дату дня окна: «пт, 16 января». Дата без времени, поэтому пояс — UTC.
 export function formatDayLabel(date: string): string {
   return new Intl.DateTimeFormat("ru-RU", { timeZone: "UTC", weekday: "short", day: "numeric", month: "long" }).format(

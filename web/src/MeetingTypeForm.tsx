@@ -1,5 +1,7 @@
-import { useState, type ChangeEvent, type FormEvent } from "react";
-import { ApiError, DefaultService, type ApiErrorBody } from "./sdk";
+import { useState, type FormEvent } from "react";
+import { FormField } from "./FormField";
+import { ApiError, DefaultService } from "./sdk";
+import { isApiErrorBody, lengthInCharacters } from "./validation";
 
 /*
 Правила полей те же, что сервер проверяет в internal/calendar/meeting_type.go.
@@ -29,22 +31,6 @@ function isField(value: string): value is Field {
   return (FIELDS as readonly string[]).includes(value);
 }
 
-function isApiErrorBody(value: unknown): value is ApiErrorBody {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "code" in value &&
-    typeof value.code === "string" &&
-    "message" in value &&
-    typeof value.message === "string"
-  );
-}
-
-// Длина считается в символах Unicode, как utf8.RuneCountInString на сервере, а не в UTF-16 единицах.
-function lengthInCharacters(value: string): number {
-  return [...value].length;
-}
-
 function validate(values: FormValues): FieldErrors {
   const errors: FieldErrors = {};
   if (!ID_PATTERN.test(values.id)) {
@@ -67,56 +53,6 @@ function validate(values: FormValues): FieldErrors {
     errors.durationMinutes = `Длительность должна быть целым числом от ${MIN_DURATION_MINUTES} до ${MAX_DURATION_MINUTES} минут`;
   }
   return errors;
-}
-
-type FormFieldProps = {
-  field: Field;
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  error?: string;
-  hint?: string;
-  multiline?: boolean;
-  maxLength?: number;
-  type?: "text" | "number";
-};
-
-function FormField({ field, label, value, onChange, error, hint, multiline, maxLength, type = "text" }: FormFieldProps) {
-  const controlProps = {
-    id: field,
-    name: field,
-    value,
-    maxLength,
-    "aria-invalid": error ? true : undefined,
-    "aria-describedby": error ? `${field}-error` : hint ? `${field}-hint` : undefined,
-    onChange: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => onChange(event.target.value),
-  };
-  return (
-    <div className="field">
-      <label htmlFor={field}>{label}</label>
-      {multiline ? (
-        <textarea {...controlProps} rows={4} />
-      ) : (
-        <input
-          {...controlProps}
-          type={type}
-          min={type === "number" ? MIN_DURATION_MINUTES : undefined}
-          max={type === "number" ? MAX_DURATION_MINUTES : undefined}
-          step={type === "number" ? 1 : undefined}
-        />
-      )}
-      {hint && !error && (
-        <p className="hint" id={`${field}-hint`}>
-          {hint}
-        </p>
-      )}
-      {error && (
-        <p className="field-error" id={`${field}-error`}>
-          {error}
-        </p>
-      )}
-    </div>
-  );
 }
 
 export function MeetingTypeForm() {
@@ -168,7 +104,7 @@ export function MeetingTypeForm() {
       <form className="meeting-type-form" noValidate onSubmit={handleSubmit}>
         <h2>Новый тип встречи</h2>
         <FormField
-          field="id"
+          id="id"
           label="Идентификатор"
           value={values.id}
           onChange={setValue("id")}
@@ -177,7 +113,7 @@ export function MeetingTypeForm() {
           hint="Латинские буквы, цифры, дефис и подчёркивание, до 64 символов — по идентификатору строится адрес страницы встречи"
         />
         <FormField
-          field="title"
+          id="title"
           label="Название"
           value={values.title}
           onChange={setValue("title")}
@@ -185,7 +121,7 @@ export function MeetingTypeForm() {
           maxLength={MAX_TITLE_LENGTH}
         />
         <FormField
-          field="description"
+          id="description"
           label="Описание"
           value={values.description}
           onChange={setValue("description")}
@@ -194,12 +130,14 @@ export function MeetingTypeForm() {
           maxLength={MAX_DESCRIPTION_LENGTH}
         />
         <FormField
-          field="durationMinutes"
+          id="durationMinutes"
           label="Длительность в минутах"
           value={values.durationMinutes}
           onChange={setValue("durationMinutes")}
           error={fieldErrors.durationMinutes}
           type="number"
+          min={MIN_DURATION_MINUTES}
+          max={MAX_DURATION_MINUTES}
         />
         <button type="submit" disabled={outcome.status === "submitting"}>
           Создать

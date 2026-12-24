@@ -110,12 +110,16 @@ a:focus-visible { outline: 3px solid #92641f; outline-offset: 4px; }
 
 .error { color: #8a2b1e; }
 
-/* Форма нового типа встречи на странице владельца */
-.meeting-type-form {
-  margin: 1.5rem 0 2.25rem;
+/* Поля форм — новый тип встречи на странице владельца и данные гостя на странице выбора времени */
+.meeting-type-form,
+.guest-form {
   display: grid;
   gap: 1.25rem;
 }
+
+.meeting-type-form { margin: 1.5rem 0 2.25rem; }
+/* Форма гостя стоит под списком времён с его отступом снизу */
+.guest-form { margin: 0 0 2.25rem; }
 
 .meeting-type-form h2 {
   margin: 0;
@@ -125,17 +129,20 @@ a:focus-visible { outline: 3px solid #92641f; outline-offset: 4px; }
   letter-spacing: -0.01em;
 }
 
-.meeting-type-form .field {
+.meeting-type-form .field,
+.guest-form .field {
   display: grid;
   gap: 0.4rem;
 }
 
-.meeting-type-form label {
+.meeting-type-form label,
+.guest-form label {
   font-weight: 650;
 }
 
 .meeting-type-form input,
-.meeting-type-form textarea {
+.meeting-type-form textarea,
+.guest-form input {
   font: inherit;
   color: inherit;
   padding: 0.6rem 0.8rem;
@@ -147,15 +154,18 @@ a:focus-visible { outline: 3px solid #92641f; outline-offset: 4px; }
 .meeting-type-form textarea { resize: vertical; }
 
 .meeting-type-form input:focus-visible,
-.meeting-type-form textarea:focus-visible {
+.meeting-type-form textarea:focus-visible,
+.guest-form input:focus-visible {
   outline: 3px solid #92641f;
   outline-offset: 2px;
 }
 
-.meeting-type-form [aria-invalid="true"] { border-color: #8a2b1e; }
+.meeting-type-form [aria-invalid="true"],
+.guest-form [aria-invalid="true"] { border-color: #8a2b1e; }
 
 .meeting-type-form .hint,
-.meeting-type-form .field-error {
+.meeting-type-form .field-error,
+.guest-form .field-error {
   margin: 0;
   max-width: none;
   font-size: 0.95rem;
@@ -163,9 +173,11 @@ a:focus-visible { outline: 3px solid #92641f; outline-offset: 4px; }
 }
 
 .meeting-type-form .hint { color: #465e59; }
-.meeting-type-form .field-error { color: #8a2b1e; font-weight: 650; }
+.meeting-type-form .field-error,
+.guest-form .field-error { color: #8a2b1e; font-weight: 650; }
 
-.meeting-type-form button {
+.meeting-type-form button,
+.guest-form button {
   justify-self: start;
   padding: 0.9rem 1.5rem;
   font: inherit;
@@ -177,9 +189,12 @@ a:focus-visible { outline: 3px solid #92641f; outline-offset: 4px; }
   cursor: pointer;
 }
 
-.meeting-type-form button:hover { background: #164b3d; }
-.meeting-type-form button:focus-visible { outline: 3px solid #92641f; outline-offset: 4px; }
-.meeting-type-form button:disabled { opacity: 0.6; cursor: wait; }
+.meeting-type-form button:hover,
+.guest-form button:hover { background: #164b3d; }
+.meeting-type-form button:focus-visible,
+.guest-form button:focus-visible { outline: 3px solid #92641f; outline-offset: 4px; }
+.meeting-type-form button:disabled,
+.guest-form button:disabled { opacity: 0.6; cursor: wait; }
 
 .success {
   display: block;
@@ -252,4 +267,25 @@ a:focus-visible { outline: 3px solid #92641f; outline-offset: 4px; }
   color: white;
   background: #216653;
   border-color: #216653;
+}
+
+.booking .error[role="alert"] {
+  margin: 0 0 1.5rem;
+  font-size: 1.05rem;
+  font-weight: 650;
+}
+
+/* Данные гостя после выбора времени */
+.guest-form .chosen {
+  margin: 0;
+  max-width: none;
+  color: #175441;
+  font-size: 1.05rem;
+  font-weight: 650;
+}
+
+/* Подтверждение записи */
+.booking.confirmation .success {
+  margin: 1.5rem 0 2.25rem;
+  line-height: 1.55;
 }
