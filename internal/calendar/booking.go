@@ -113,7 +113,7 @@ func handleCreateBooking(w http.ResponseWriter, r *http.Request, store *Store, n
 	// Хранилище проверяет доступность интервала и сохраняет запись атомарно; единственная ошибка — ErrSlotUnavailable.
 	stored, err := store.AddBooking(booking, now())
 	if errors.Is(err, ErrSlotUnavailable) {
-		writeError(w, http.StatusConflict, "SLOT_UNAVAILABLE", "Выбранное время недоступно для записи. Выберите другой слот.", nil)
+		writeError(w, http.StatusConflict, "SLOT_UNAVAILABLE", "Выбранное время недоступно для записи. Выберите другое время.", nil)
 		return
 	}
 	writeJSON(w, http.StatusCreated, bookingConfirmation{

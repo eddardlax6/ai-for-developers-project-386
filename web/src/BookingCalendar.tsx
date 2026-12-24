@@ -141,7 +141,7 @@ export function BookingCalendar({ meetingTypeId }: { meetingTypeId: string | nul
       <p className="hint">Запись открыта на {BOOKING_WINDOW_DAYS} дней вперёд, время московское</p>
       {outcome.status === "unavailable" && (
         <p className="error" role="alert">
-          Это время уже заняли. Выберите другой слот.
+          Это время уже заняли. Выберите другое время.
         </p>
       )}
       <fieldset className="days">
