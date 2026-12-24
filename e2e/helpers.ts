@@ -1,9 +1,11 @@
-import type { Page } from "@playwright/test";
+import { expect, type APIRequestContext, type Page } from "@playwright/test";
 
 /*
-Общие помощники браузерных сценариев: календарные даты и времена по Москве и локаторы страницы
-выбора времени. Сценарии записи берут свой тип встречи с уникальным идентификатором и последний
-будний день окна — первый будний день занят проверкой 33 слотов «Консультации».
+Общие помощники браузерных сценариев: календарные даты и времена по Москве, данные через настоящий API
+и локаторы страницы выбора времени. Сервер стартует с пустым каталогом, поэтому каждый сценарий создаёт
+свой тип встречи с уникальным идентификатором. Сценарии записи берут последний будний день окна и первое
+свободное время — так они повторяемы против того же сервера и не мешают проверке 33 слотов на первом
+буднем дне вперёд.
 */
 
 // moscowDate — календарная дата момента по Москве в виде YYYY-MM-DD.
@@ -44,15 +46,23 @@ export function firstDayMatching(today: string, matches: (date: string) => boole
 }
 
 // lastWeekday — последний будний день окна записи: сценарии записи уходят туда, чтобы не трогать
-// первый будний день, на который опирается проверка 33 слотов «Консультации».
+// первый будний день, на который опирается проверка 33 слотов.
 export function lastWeekday(today: string): string {
   return dayMatching(today, (date) => !isWeekend(date), "end");
 }
 
-// dayLabel — подпись дня, как на странице (formatDayLabel): «пт, 16 января».
-export function dayLabel(date: string): string {
-  return new Intl.DateTimeFormat("ru-RU", { timeZone: "UTC", weekday: "short", day: "numeric", month: "long" }).format(
-    new Date(`${date}T00:00:00Z`),
+/*
+dayLabel — подпись календарной даты дня окна: «пт, 16 января». Ожидание форматирует платформа
+внутри страницы теста (Intl.DateTimeFormat по локали ru-RU), а не код приложения из web/src/format.ts,
+поэтому ошибка форматирования в приложении замечается. Вызывать после открытия страницы.
+*/
+export function dayLabel(page: Page, date: string): Promise<string> {
+  return page.evaluate(
+    (date) =>
+      new Intl.DateTimeFormat("ru-RU", { timeZone: "UTC", weekday: "short", day: "numeric", month: "long" }).format(
+        new Date(`${date}T00:00:00Z`),
+      ),
+    date,
   );
 }
 
@@ -63,9 +73,27 @@ export function addMinutes(time: string, minutes: number): string {
   return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
 }
 
-// moscowTimestamp — метка UTC (ISO) для календарных времени и даты по Москве; у Москвы нет перехода на летнее время.
+/*
+moscowTimestamp — метка UTC для календарных времени и даты по Москве в том же виде, что отдаёт сервер
+(RFC 3339 без долей секунды): «2026-01-16», «10:00» → «2026-01-16T07:00:00Z». У Москвы нет перехода на летнее время.
+*/
 export function moscowTimestamp(date: string, time: string): string {
-  return new Date(`${date}T${time}:00+03:00`).toISOString();
+  return new Date(`${date}T${time}:00+03:00`).toISOString().replace(/\.\d{3}Z$/, "Z");
+}
+
+// uniqueId — идентификатор типа встречи, уникальный на запуск: данные живут в памяти сервера,
+// и повторный запуск сценария против того же сервера не должен спотыкаться о повторный идентификатор.
+export function uniqueId(prefix: string): string {
+  return `${prefix}-${Date.now()}`;
+}
+
+// createMeetingType создаёт тип встречи через настоящий API и требует 201.
+export async function createMeetingType(
+  request: APIRequestContext,
+  type: { id: string; title: string; description: string; durationMinutes: number },
+): Promise<void> {
+  const created = await request.post("/api/event-types", { data: type });
+  expect(created.status()).toBe(201);
 }
 
 // chooseDay открывает день окна записи на странице выбора времени.
@@ -73,7 +101,21 @@ export async function chooseDay(page: Page, date: string) {
   await page.locator("button", { has: page.locator(`time[datetime="${date}"]`) }).click();
 }
 
-// startsWith — кнопки-времена выбранного дня.
-export function startsWith(page: Page) {
+// startButtons — кнопки-времена выбранного дня.
+export function startButtons(page: Page) {
   return page.getByRole("group", { name: /^Время начала/ }).getByRole("button");
+}
+
+// startButton — кнопка-время с данным текстом среди кнопок-времён выбранного дня.
+export function startButton(page: Page, start: string) {
+  return page.getByRole("group", { name: /^Время начала/ }).getByRole("button", { name: start, exact: true });
+}
+
+// firstStartTime — первое свободное время выбранного дня: его текст «ЧЧ:ММ».
+export async function firstStartTime(page: Page): Promise<string> {
+  const first = startButtons(page).first();
+  await expect(first).toBeVisible();
+  const start = (await first.textContent()) ?? "";
+  expect(start).toMatch(/^\d{2}:\d{2}$/);
+  return start;
 }
