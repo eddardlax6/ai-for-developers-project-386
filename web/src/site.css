@@ -58,3 +58,42 @@ a {
 
 .primary:hover { background: #164b3d; }
 a:focus-visible { outline: 3px solid #92641f; outline-offset: 4px; }
+
+/* Каталог типов встреч */
+.meeting-types {
+  margin: 0 0 2.25rem;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 1rem;
+}
+
+.meeting-type {
+  padding: 1.25rem 1.5rem;
+  background: #f3f7f2;
+  border: 1px solid #d5ded3;
+  border-radius: 1rem;
+}
+
+.meeting-type h2 {
+  margin: 0 0 0.5rem;
+  max-width: none;
+  font-size: 1.35rem;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+
+.meeting-type p {
+  margin: 0;
+  max-width: none;
+  font-size: 1.05rem;
+}
+
+.meeting-type .duration {
+  margin-top: 0.75rem;
+  color: #175441;
+  font-size: 0.95rem;
+  font-weight: 650;
+}
+
+.error { color: #8a2b1e; }
