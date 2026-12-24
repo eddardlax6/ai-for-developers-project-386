@@ -4,7 +4,8 @@ set -eu
 cd "$(dirname "$0")/.."
 export COMPOSE_PROJECT_NAME="xec-check-$$"
 export WEB_PORT=0
-trap 'docker compose down --volumes' EXIT
+# Профиль нужен, чтобы down увидел сервис e2e и удалил его том с зависимостями.
+trap 'docker compose --profile "*" down --volumes' EXIT
 
 docker compose up -d --wait --wait-timeout 300 || {
   docker compose logs
