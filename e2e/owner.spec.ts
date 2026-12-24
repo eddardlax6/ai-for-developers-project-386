@@ -1,12 +1,15 @@
 import { expect, test } from "@playwright/test";
 
 test("владелец создаёт тип встречи, и гость видит его в каталоге", async ({ page }) => {
+  // Идентификатор уникален на запуск: данные живут в памяти сервера, и повторный запуск
+  // сценария против того же сервера не должен спотыкаться о повторный идентификатор.
+  const id = `intro-${Date.now()}`;
   await page.goto("/");
   await page.getByRole("link", { name: "Для владельца" }).click();
   await expect(page).toHaveURL(/\/owner$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Для владельца");
 
-  await page.getByLabel("Идентификатор").fill("intro");
+  await page.getByLabel("Идентификатор").fill(id);
   await page.getByLabel("Название").fill("Знакомство");
   await page.getByLabel("Описание").fill("Обсудим задачу");
   await page.getByLabel("Длительность в минутах").fill("30");
@@ -15,9 +18,13 @@ test("владелец создаёт тип встречи, и гость ви�
   await expect(page.getByRole("status")).toContainText("Тип встречи «Знакомство» создан");
   await page.getByRole("link", { name: "Показать в каталоге" }).click();
   await expect(page).toHaveURL(/\/meetings$/);
-  await expect(page.getByRole("heading", { name: "Знакомство" })).toBeVisible();
-  await expect(page.getByText("Обсудим задачу")).toBeVisible();
-  await expect(page.getByText("30 минут", { exact: true })).toBeVisible();
+  // Карточку находим по ссылке с уникальным идентификатором: от прошлых запусков в каталоге могут быть другие «Знакомства».
+  const card = page.locator("li").filter({ has: page.locator(`a[href="/booking?type=${id}"]`) });
+  await expect(card).toHaveCount(1);
+  await expect(card.getByRole("heading", { name: "Знакомство" })).toBeVisible();
+  await expect(card.getByText("Обсудим задачу")).toBeVisible();
+  await expect(card.getByText("30 минут", { exact: true })).toBeVisible();
+  await expect(card.getByRole("link", { name: "Выбрать «Знакомство»" })).toBeVisible();
 });
 
 test("форма владельца показывает ошибки у полей", async ({ page }) => {
