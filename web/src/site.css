@@ -176,8 +176,9 @@ a:focus-visible { outline: 3px solid #92641f; outline-offset: 4px; }
 .meeting-type-form .field-error,
 .guest-form .field-error { color: #8a2b1e; font-weight: 650; }
 
+/* Кнопка формы гостя специфичнее .booking button — кнопок-времён календаря — чтобы остаться зелёной */
 .meeting-type-form button,
-.guest-form button {
+.booking .guest-form button {
   justify-self: start;
   padding: 0.9rem 1.5rem;
   font: inherit;
@@ -190,11 +191,11 @@ a:focus-visible { outline: 3px solid #92641f; outline-offset: 4px; }
 }
 
 .meeting-type-form button:hover,
-.guest-form button:hover { background: #164b3d; }
+.booking .guest-form button:hover { background: #164b3d; }
 .meeting-type-form button:focus-visible,
-.guest-form button:focus-visible { outline: 3px solid #92641f; outline-offset: 4px; }
+.booking .guest-form button:focus-visible { outline: 3px solid #92641f; outline-offset: 4px; }
 .meeting-type-form button:disabled,
-.guest-form button:disabled { opacity: 0.6; cursor: wait; }
+.booking .guest-form button:disabled { opacity: 0.6; cursor: wait; }
 
 .success {
   display: block;
