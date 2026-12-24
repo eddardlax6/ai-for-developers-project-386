@@ -2,14 +2,14 @@ import { useState, type FormEvent } from "react";
 import { FormField } from "./FormField";
 import { addMinutes, formatDayLabel, formatMoscowInterval, moscowDate } from "./format";
 import { ApiError, DefaultService, type BookingConfirmation } from "./sdk";
-import { isApiErrorBody, lengthInCharacters } from "./validation";
+import { fieldErrorsOf, fieldSetter, isApiErrorBody } from "./validation";
 
 /*
-Правила полей те же, что сервер проверяет в internal/calendar/booking.go.
-Форма проверяет их до отправки, а ошибки сервера показывает у тех же полей его же сообщениями.
+Правила полей те же, что сервер проверяет в internal/calendar/booking.go — и те же, что в спецификации:
+имя и email обязательны, у email базовая форма (текст, «@», домен с точкой, без пробелов),
+ограничений длины нет. Форма проверяет правила до отправки, а ошибки сервера показывает
+у тех же полей его же сообщениями.
 */
-const MAX_GUEST_NAME_LENGTH = 200;
-const MAX_GUEST_EMAIL_LENGTH = 254;
 // Базовая форма почтового адреса: текст, «@», домен с точкой, без пробелов.
 const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
@@ -22,23 +22,14 @@ type FieldErrors = Partial<Record<Field, string>>;
 // EMPTY_GUEST — пустые данные гостя, с которых начинается форма.
 export const EMPTY_GUEST: Guest = { guestName: "", guestEmail: "" };
 
-function isField(value: string): value is Field {
-  return (FIELDS as readonly string[]).includes(value);
-}
-
 function validate(guest: Guest): FieldErrors {
   const errors: FieldErrors = {};
-  const name = guest.guestName.trim();
-  if (name === "") {
+  if (guest.guestName.trim() === "") {
     errors.guestName = "Имя обязательно";
-  } else if (lengthInCharacters(name) > MAX_GUEST_NAME_LENGTH) {
-    errors.guestName = `Имя должно быть не длиннее ${MAX_GUEST_NAME_LENGTH} символов`;
   }
   const email = guest.guestEmail.trim();
   if (email === "") {
     errors.guestEmail = "Email обязателен";
-  } else if (lengthInCharacters(email) > MAX_GUEST_EMAIL_LENGTH) {
-    errors.guestEmail = `Email должен быть не длиннее ${MAX_GUEST_EMAIL_LENGTH} символов`;
   } else if (!EMAIL_PATTERN.test(email)) {
     errors.guestEmail = "Email должен выглядеть как адрес: текст, «@» и домен с точкой, без пробелов";
   }
@@ -73,8 +64,6 @@ export function BookingForm({
   const [failed, setFailed] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
-  const setValue = (field: Field) => (value: string) => onGuestChange({ ...guest, [field]: value });
-
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const errors = validate(guest);
@@ -105,11 +94,7 @@ export function BookingForm({
         onMissing();
         return;
       }
-      const body = isApiErrorBody(error.body) ? error.body : undefined;
-      const serverErrors: FieldErrors = {};
-      for (const { field, message } of body?.fieldErrors ?? []) {
-        if (isField(field)) serverErrors[field] = message;
-      }
+      const serverErrors = fieldErrorsOf(isApiErrorBody(error.body) ? error.body : undefined, FIELDS);
       if (Object.keys(serverErrors).length > 0) {
         setFieldErrors(serverErrors);
         return;
@@ -131,18 +116,16 @@ export function BookingForm({
         id="guestName"
         label="Имя"
         value={guest.guestName}
-        onChange={setValue("guestName")}
+        onChange={fieldSetter(guest, onGuestChange, "guestName")}
         error={fieldErrors.guestName}
-        maxLength={MAX_GUEST_NAME_LENGTH}
         autoComplete="name"
       />
       <FormField
         id="guestEmail"
         label="Email"
         value={guest.guestEmail}
-        onChange={setValue("guestEmail")}
+        onChange={fieldSetter(guest, onGuestChange, "guestEmail")}
         error={fieldErrors.guestEmail}
-        maxLength={MAX_GUEST_EMAIL_LENGTH}
         type="email"
         autoComplete="email"
       />

@@ -1,11 +1,9 @@
 package calendar
 
 import (
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
-	"fmt"
 	"slices"
+	"strconv"
 	"sync"
 	"time"
 )
@@ -39,6 +37,8 @@ type Store struct {
 	bookings     []Booking
 	// busy — занятые интервалы существующих записей; занятость общая для всех типов встреч.
 	busy []Interval
+	// lastBookingID — номер последней сохранённой записи; идентификатор записи — следующий номер.
+	lastBookingID uint64
 }
 
 // NewStore возвращает пустое хранилище.
@@ -94,7 +94,9 @@ var ErrSlotUnavailable = errors.New("slot is unavailable")
 
 /*
 AddBooking проверяет доступность интервала по slotAvailable и сохраняет запись атомарно, под одной блокировкой:
-из одновременных пересекающихся запросов успех получает ровно один. Возвращает сохранённую запись с присвоенным идентификатором.
+из одновременных пересекающихся запросов успех получает ровно один. Идентификатор записи — порядковый номер
+счётчика под той же блокировкой, поэтому он безотказен и не повторяется. Возвращает сохранённую запись
+с присвоенным идентификатором; единственная ошибка — ErrSlotUnavailable.
 */
 func (s *Store) AddBooking(booking Booking, now time.Time) (Booking, error) {
 	s.mu.Lock()
@@ -104,16 +106,8 @@ func (s *Store) AddBooking(booking Booking, now time.Time) (Booking, error) {
 	if !slotAvailable(interval.Start, interval.End, now, s.busy) {
 		return Booking{}, ErrSlotUnavailable
 	}
-	for {
-		id, err := newBookingID()
-		if err != nil {
-			return Booking{}, err
-		}
-		if !s.hasBooking(id) {
-			booking.ID = id
-			break
-		}
-	}
+	s.lastBookingID++
+	booking.ID = strconv.FormatUint(s.lastBookingID, 10)
 	s.bookings = append(s.bookings, booking)
 	s.busy = append(s.busy, interval)
 	return booking, nil
@@ -135,23 +129,4 @@ func (s *Store) UpcomingBookings(now time.Time) []Booking {
 	}
 	slices.SortStableFunc(bookings, func(a, b Booking) int { return a.StartsAt.Compare(b.StartsAt) })
 	return bookings
-}
-
-// hasBooking вызывается под блокировкой записи.
-func (s *Store) hasBooking(id string) bool {
-	for _, booking := range s.bookings {
-		if booking.ID == id {
-			return true
-		}
-	}
-	return false
-}
-
-// newBookingID возвращает случайный идентификатор записи — 16 шестнадцатеричных символов.
-func newBookingID() (string, error) {
-	var bytes [8]byte
-	if _, err := rand.Read(bytes[:]); err != nil {
-		return "", fmt.Errorf("generate booking id: %w", err)
-	}
-	return hex.EncodeToString(bytes[:]), nil
 }

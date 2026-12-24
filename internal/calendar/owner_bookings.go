@@ -5,8 +5,10 @@ import (
 	"time"
 )
 
-// ownerBooking повторяет модель OwnerBooking контракта: подтверждение записи плюс email гостя.
-// Email гостя видит только владелец — в гостевые ответы (bookingConfirmation) он не входит.
+/*
+ownerBooking повторяет модель OwnerBooking контракта: подтверждение записи плюс email гостя.
+Email гостя видит только владелец — в гостевые ответы (bookingConfirmation) он не входит.
+*/
 type ownerBooking struct {
 	ID               string    `json:"id"`
 	MeetingTypeID    string    `json:"meetingTypeId"`

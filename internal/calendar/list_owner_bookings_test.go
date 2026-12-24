@@ -124,13 +124,22 @@ func TestGuestResponsesDoNotRevealGuestEmailOrOtherBookings(t *testing.T) {
 	boris := decodeConfirmation(t, borisResponse)
 
 	// Подтверждение Бориса не раскрывает ни его собственный email, ни запись Анны.
-	for _, secret := range []string{"boris@example.com", "anna@example.com", "Анна", anna.ID} {
+	for _, secret := range []string{"boris@example.com", "anna@example.com", "Анна"} {
 		if strings.Contains(borisResponse.Body.String(), secret) {
 			t.Fatalf("confirmation reveals %q: %s", secret, borisResponse.Body.String())
 		}
 	}
+	for _, value := range jsonStrings(t, borisResponse.Body.String()) {
+		if value == anna.ID {
+			t.Fatalf("confirmation reveals Anna's booking id %q: %s", value, borisResponse.Body.String())
+		}
+	}
 
-	// Каталог и свободные слоты — гостевые операции; в них нет почты, имён и идентификаторов записей.
+	/*
+		Каталог и свободные слоты — гостевые операции; в них нет почты, имён и идентификаторов записей.
+		Идентификаторы записей — короткие числа, поэтому их ищем среди строк документа, а не подстрокой:
+		«1» содержится в любой метке времени.
+	*/
 	responses := map[string]*httptest.ResponseRecorder{
 		"catalog": get(t, handler, "/api/event-types"),
 		"slots":   listSlots(t, handler, "consultation", "2026-01-16", "2026-01-16"),
@@ -138,9 +147,14 @@ func TestGuestResponsesDoNotRevealGuestEmailOrOtherBookings(t *testing.T) {
 	}
 	for name, response := range responses {
 		body := response.Body.String()
-		for _, secret := range []string{"boris@example.com", "anna@example.com", "Борис", "Анна", anna.ID, boris.ID} {
+		for _, secret := range []string{"boris@example.com", "anna@example.com", "Борис", "Анна"} {
 			if strings.Contains(body, secret) {
 				t.Fatalf("%s reveals %q: %s", name, secret, body)
+			}
+		}
+		for _, value := range jsonStrings(t, body) {
+			if value == anna.ID || value == boris.ID {
+				t.Fatalf("%s reveals booking id %q: %s", name, value, body)
 			}
 		}
 	}

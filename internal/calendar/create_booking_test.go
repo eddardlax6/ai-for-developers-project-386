@@ -220,14 +220,12 @@ func TestCreateBookingRejectsInvalidFields(t *testing.T) {
 		{"startsAt in Moscow time text", bookingJSON("consultation", "16.01.2026 10:00", "Анна", "anna@example.com"), []string{"startsAt"}},
 		{"empty guestName", bookingJSON("consultation", "2026-01-16T07:00:00Z", "", "anna@example.com"), []string{"guestName"}},
 		{"whitespace-only guestName", bookingJSON("consultation", "2026-01-16T07:00:00Z", " \t\n", "anna@example.com"), []string{"guestName"}},
-		{"guestName longer than 200 characters", bookingJSON("consultation", "2026-01-16T07:00:00Z", strings.Repeat("я", 201), "anna@example.com"), []string{"guestName"}},
 		{"empty guestEmail", bookingJSON("consultation", "2026-01-16T07:00:00Z", "Анна", ""), []string{"guestEmail"}},
 		{"guestEmail without at sign", bookingJSON("consultation", "2026-01-16T07:00:00Z", "Анна", "anna.example.com"), []string{"guestEmail"}},
 		{"guestEmail without domain dot", bookingJSON("consultation", "2026-01-16T07:00:00Z", "Анна", "anna@localhost"), []string{"guestEmail"}},
 		{"guestEmail with two at signs", bookingJSON("consultation", "2026-01-16T07:00:00Z", "Анна", "anna@exe@mple.com"), []string{"guestEmail"}},
 		{"guestEmail with a space", bookingJSON("consultation", "2026-01-16T07:00:00Z", "Анна", "anna @example.com"), []string{"guestEmail"}},
 		{"guestEmail with only a domain", bookingJSON("consultation", "2026-01-16T07:00:00Z", "Анна", "@example.com"), []string{"guestEmail"}},
-		{"guestEmail longer than 254 characters", bookingJSON("consultation", "2026-01-16T07:00:00Z", "Анна", strings.Repeat("a", 243)+"@example.com"), []string{"guestEmail"}},
 		{"several invalid fields are reported together", bookingJSON("", "tomorrow", "", ""), []string{"meetingTypeId", "startsAt", "guestName", "guestEmail"}},
 	}
 	for _, tc := range cases {
@@ -249,17 +247,21 @@ func TestCreateBookingRejectsInvalidFields(t *testing.T) {
 	}
 }
 
-func TestCreateBookingAcceptsFieldLimits(t *testing.T) {
+/*
+Ограничений длины нет — спецификация требует только обязательности имени и базовой формы email;
+защита от чрезмерных тел остаётся лимитом размера запроса.
+*/
+func TestCreateBookingAcceptsLongFieldsAndSimpleEmail(t *testing.T) {
 	cases := []struct {
 		name string
 		body string
 		want bookingConfirmationBody
 	}{
-		{"guestName of 200 characters",
-			bookingJSON("consultation", "2026-01-16T07:00:00Z", strings.Repeat("я", 200), "anna@example.com"),
-			bookingConfirmationBody{MeetingTypeID: "consultation", MeetingTypeTitle: "Консультация", StartsAt: "2026-01-16T07:00:00Z", EndsAt: "2026-01-16T08:00:00Z", GuestName: strings.Repeat("я", 200)}},
-		{"guestEmail of 254 characters",
-			bookingJSON("consultation", "2026-01-16T07:00:00Z", "Анна", strings.Repeat("a", 242)+"@example.com"),
+		{"guestName of 500 characters",
+			bookingJSON("consultation", "2026-01-16T07:00:00Z", strings.Repeat("я", 500), "anna@example.com"),
+			bookingConfirmationBody{MeetingTypeID: "consultation", MeetingTypeTitle: "Консультация", StartsAt: "2026-01-16T07:00:00Z", EndsAt: "2026-01-16T08:00:00Z", GuestName: strings.Repeat("я", 500)}},
+		{"guestEmail of 400 characters",
+			bookingJSON("consultation", "2026-01-16T07:00:00Z", "Анна", strings.Repeat("a", 388)+"@example.com"),
 			bookingConfirmationBody{MeetingTypeID: "consultation", MeetingTypeTitle: "Консультация", StartsAt: "2026-01-16T07:00:00Z", EndsAt: "2026-01-16T08:00:00Z", GuestName: "Анна"}},
 		{"simple email with a dot in the domain",
 			bookingJSON("express", "2026-01-16T07:00:00Z", "Анна", "a@b.co"),
@@ -450,4 +452,32 @@ func TestCreateBookingAllowsOnlyOneOfConcurrentOverlappingRequests(t *testing.T)
 	if len(slots) != 26 {
 		t.Fatalf("unexpected number of slots after concurrent requests: %d", len(slots))
 	}
+}
+
+// jsonStrings собирает все строки JSON-документа — значения и ключи объектов.
+func jsonStrings(t *testing.T, document string) []string {
+	t.Helper()
+	var value any
+	if err := json.NewDecoder(strings.NewReader(document)).Decode(&value); err != nil {
+		t.Fatalf("decode %s: %v", document, err)
+	}
+	var found []string
+	var walk func(any)
+	walk = func(node any) {
+		switch typed := node.(type) {
+		case string:
+			found = append(found, typed)
+		case []any:
+			for _, item := range typed {
+				walk(item)
+			}
+		case map[string]any:
+			for key, item := range typed {
+				found = append(found, key)
+				walk(item)
+			}
+		}
+	}
+	walk(value)
+	return found
 }

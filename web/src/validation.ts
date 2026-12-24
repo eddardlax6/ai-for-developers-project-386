@@ -18,11 +18,6 @@ export function isApiErrorBody(value: unknown): value is ApiErrorBody {
   );
 }
 
-// Длина считается в символах Unicode, как utf8.RuneCountInString на сервере, а не в UTF-16 единицах.
-export function lengthInCharacters(value: string): number {
-  return [...value].length;
-}
-
 // fieldErrorsOf собирает из тела ошибки API сообщения известных форме полей; чужие имена игнорирует.
 export function fieldErrorsOf<F extends string>(body: ApiErrorBody | undefined, fields: readonly F[]): Partial<Record<F, string>> {
   const errors: Partial<Record<F, string>> = {};

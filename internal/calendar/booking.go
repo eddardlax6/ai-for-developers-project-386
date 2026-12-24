@@ -1,28 +1,21 @@
 package calendar
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"log"
 	"net/http"
 	"regexp"
 	"strings"
 	"time"
-	"unicode/utf8"
 )
 
 /*
-Ограничения полей записи — те же, что в форме гостя (web/src/BookingForm.tsx). В контракт они не вынесены,
-и SDK их не проверяет, поэтому сервер проверяет поля независимо от фронтенда.
+Правила полей записи — из спецификации; форма гостя (web/src/BookingForm.tsx) повторяет их до отправки,
+но сервер проверяет поля независимо от фронтенда. Ограничений длины нет: защиту от чрезмерных
+тел даёт только лимит размера запроса.
 */
-const (
-	maxGuestNameLength  = 200
-	maxGuestEmailLength = 254
-)
 
-// maxCreateBookingBody ограничивает тело запроса: даже 254 символа email занимают меньше 2 КБ.
+// maxCreateBookingBody ограничивает тело запроса — единственная защита от чрезмерных имени и email.
 const maxCreateBookingBody = 8 << 10
 
 // guestEmailPattern — базовая форма почтового адреса: текст, «@», домен с точкой, без пробелов.
@@ -42,14 +35,8 @@ decodeCreateBookingRequest разбирает тело строго по кон�
 */
 func decodeCreateBookingRequest(w http.ResponseWriter, r *http.Request) (createBookingRequest, error) {
 	var request createBookingRequest
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxCreateBookingBody))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&request); err != nil {
-		return request, errBodyOutsideContract
-	}
-	// После объекта в теле ничего не должно быть: второй вызов Decode обязан встретить конец ввода.
-	if decoder.Decode(new(json.RawMessage)) != io.EOF {
-		return request, errBodyOutsideContract
+	if err := decodeStrict(w, r, maxCreateBookingBody, &request); err != nil {
+		return request, err
 	}
 	if request.MeetingTypeID == nil || request.StartsAt == nil || request.GuestName == nil || request.GuestEmail == nil {
 		return request, errBodyOutsideContract
@@ -80,13 +67,9 @@ func (request createBookingRequest) validate() (Booking, []fieldError) {
 	}
 	if booking.GuestName == "" {
 		fieldErrors = append(fieldErrors, fieldError{"guestName", "Имя обязательно"})
-	} else if utf8.RuneCountInString(booking.GuestName) > maxGuestNameLength {
-		fieldErrors = append(fieldErrors, fieldError{"guestName", fmt.Sprintf("Имя должно быть не длиннее %d символов", maxGuestNameLength)})
 	}
 	if booking.GuestEmail == "" {
 		fieldErrors = append(fieldErrors, fieldError{"guestEmail", "Email обязателен"})
-	} else if utf8.RuneCountInString(booking.GuestEmail) > maxGuestEmailLength {
-		fieldErrors = append(fieldErrors, fieldError{"guestEmail", fmt.Sprintf("Email должен быть не длиннее %d символов", maxGuestEmailLength)})
 	} else if !guestEmailPattern.MatchString(booking.GuestEmail) {
 		fieldErrors = append(fieldErrors, fieldError{"guestEmail", "Email должен выглядеть как адрес: текст, «@» и домен с точкой, без пробелов"})
 	}
@@ -117,7 +100,7 @@ func handleCreateBooking(w http.ResponseWriter, r *http.Request, store *Store, n
 		return
 	}
 
-	// Сначала неизвестный тип встречи, затем недоступный слот.
+	// Сначала неизвестный тип встречи, затем недоступное время.
 	meetingType, found := store.MeetingType(booking.MeetingTypeID)
 	if !found {
 		writeError(w, http.StatusNotFound, "MEETING_TYPE_NOT_FOUND",
@@ -127,15 +110,10 @@ func handleCreateBooking(w http.ResponseWriter, r *http.Request, store *Store, n
 	booking.MeetingTypeTitle = meetingType.Title
 	booking.EndsAt = booking.StartsAt.Add(time.Duration(meetingType.DurationMinutes) * time.Minute)
 
-	// Хранилище проверяет доступность интервала и сохраняет запись атомарно; ошибка доступности — ErrSlotUnavailable.
+	// Хранилище проверяет доступность интервала и сохраняет запись атомарно; единственная ошибка — ErrSlotUnavailable.
 	stored, err := store.AddBooking(booking, now())
-	if err != nil {
-		if errors.Is(err, ErrSlotUnavailable) {
-			writeError(w, http.StatusConflict, "SLOT_UNAVAILABLE", "Выбранное время недоступно для записи. Выберите другой слот.", nil)
-			return
-		}
-		log.Printf("create booking: %v", err)
-		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Не удалось сохранить запись", nil)
+	if errors.Is(err, ErrSlotUnavailable) {
+		writeError(w, http.StatusConflict, "SLOT_UNAVAILABLE", "Выбранное время недоступно для записи. Выберите другой слот.", nil)
 		return
 	}
 	writeJSON(w, http.StatusCreated, bookingConfirmation{
