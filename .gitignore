@@ -3,3 +3,5 @@ node_modules/
 generated/
 web/src/sdk/
 web/dist/
+test-results/
+playwright-report/

@@ -3,8 +3,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "lint": "biome lint --error-on-warnings web/src web/vite.config.ts",
+    "lint": "biome lint --error-on-warnings web/src web/vite.config.ts playwright.config.ts e2e",
     "test:smoke": "node --test tests/smoke.test.mjs",
+    "test:e2e": "playwright test",
+    "check:sdk-only": "sh scripts/check-sdk-only.sh",
     "generate": "tsp compile api/main.tsp --emit @typespec/openapi3 --output-dir generated && openapi --input generated/@typespec/openapi3/openapi.yaml --output web/src/sdk --client fetch",
     "dev": "npm run generate && vite web",
     "build": "npm run generate && tsc -p web && vite build web"
@@ -15,6 +17,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "1.9.4",
+    "@playwright/test": "1.66.1",
     "@types/node": "22.15.30",
     "@types/react": "19.1.10",
     "@types/react-dom": "19.1.7",

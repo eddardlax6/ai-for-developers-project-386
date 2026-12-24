@@ -9,11 +9,13 @@
 
 ## Команды
 
-- Локальный запуск — `docker compose up -d`. Фронтенд открывается на `http://localhost:5173`, API доступен через него по пути `/api/health`. При старте фронтенд устанавливает зависимости и генерирует SDK из `api/main.tsp`.
+- Локальный запуск — `docker compose up -d`. Фронтенд открывается на `http://localhost:5173`, API доступен через него по пути `/api/health`. При старте фронтенд устанавливает зависимости и генерирует SDK из `api/main.tsp`. Сервис `e2e` при этом не запускается — он работает по отдельной команде.
 - Логи — `docker compose logs -f`. Остановка — `docker compose down`.
 - Генерация OpenAPI и SDK одной командой — `npm run generate`, в работающем контейнере — `docker compose exec web npm run generate`.
-- Все проверки локально и в GitHub Actions — `sh scripts/check.sh`. Команда поднимает временные контейнеры, запускает линтеры, Go-тесты, сборку с проверкой типов и дымовой HTTP-тест.
-- Отдельно в работающих контейнерах — `docker compose exec api go test ./...`, `docker compose exec api go vet ./...`, `docker compose exec web npm run lint`, `docker compose exec web npm run build` и `docker compose exec web npm run test:smoke`.
+- Ручная проверка ответа API — `docker compose exec api wget -qO- http://127.0.0.1:8080/api/event-types` (в контейнере `api` нет `curl`, а `wget` уже используется в healthcheck).
+- Все проверки локально и в GitHub Actions — `sh scripts/check.sh`. Команда поднимает временные контейнеры и запускает по порядку: `go vet` и Go-тесты API (HTTP-тесты на настоящий роутер), генерацию OpenAPI и SDK из `api/main.tsp`, линтеры (biome), проверку `check:sdk-only` (вне `web/src/sdk/` нет ручных обращений к API, а SDK используется), сборку с проверкой типов, дымовой HTTP-тест `test:smoke` и браузерный тест `test:e2e` на Playwright.
+- Браузерный тест отдельно — `docker compose run --rm e2e`: поднимает `api` и `web` как зависимости, ставит зависимости Node в отдельный том и запускает сценарии из `e2e/` против настоящего стека (без подмены ответов API). Трейс упавшего теста лежит в `test-results/`.
+- Отдельно в работающих контейнерах — `docker compose exec api go test ./...`, `docker compose exec api go vet ./...`, `docker compose exec web npm run lint`, `docker compose exec web npm run check:sdk-only`, `docker compose exec web npm run build` и `docker compose exec web npm run test:smoke`.
 
 ## Agent skills
 
