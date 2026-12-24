@@ -7,13 +7,13 @@ import { moscowDate } from "./format";
 export const BOOKING_WINDOW_DAYS = 14;
 
 // parseDate читает YYYY-MM-DD как полночь UTC: с датой без времени работаем как с календарной.
-export function parseDate(date: string): Date {
+function parseDate(date: string): Date {
   const [year, month, day] = date.split("-").map(Number);
   return new Date(Date.UTC(year, month - 1, day));
 }
 
 // formatDate — обратное к parseDate.
-export function formatDate(date: Date): string {
+function formatDate(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
