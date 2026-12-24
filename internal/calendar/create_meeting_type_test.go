@@ -17,7 +17,7 @@ func post(t *testing.T, handler http.Handler, path, body string) *httptest.Respo
 }
 
 func TestCreateMeetingTypeReturnsCreatedType(t *testing.T) {
-	handler := NewHandler(NewStore(DemoMeetingTypes()...), fixedClock())
+	handler := catalogWith(t, consultation)
 
 	response := post(t, handler, "/api/event-types",
 		`{"id":"intro","title":"Знакомство","description":"Обсудим задачу","durationMinutes":30}`)
@@ -27,25 +27,20 @@ func TestCreateMeetingTypeReturnsCreatedType(t *testing.T) {
 
 	var body meetingTypeBody
 	decodeJSON(t, response, &body)
-	want := meetingTypeBody{ID: "intro", Title: "Знакомство", Description: "Обсудим задачу", DurationMinutes: 30}
-	if body != want {
-		t.Fatalf("unexpected response body:\n got %+v\nwant %+v", body, want)
+	intro := meetingTypeBody{ID: "intro", Title: "Знакомство", Description: "Обсудим задачу", DurationMinutes: 30}
+	if body != intro {
+		t.Fatalf("unexpected response body:\n got %+v\nwant %+v", body, intro)
 	}
 
 	var catalog []meetingTypeBody
 	decodeJSON(t, get(t, handler, "/api/event-types"), &catalog)
-	wantCatalog := []meetingTypeBody{
-		{ID: "consultation", Title: "Консультация", Description: "Разберём вопрос и наметим шаги", DurationMinutes: 60},
-		{ID: "express", Title: "Экспресс-встреча", Description: "Короткий разговор на 15 минут", DurationMinutes: 15},
-		want,
-	}
-	if !slices.Equal(catalog, wantCatalog) {
-		t.Fatalf("created type is not in the catalog:\n got %+v\nwant %+v", catalog, wantCatalog)
+	if !slices.Equal(catalog, []meetingTypeBody{consultation, intro}) {
+		t.Fatalf("created type is not in the catalog:\n got %+v\nwant %+v", catalog, []meetingTypeBody{consultation, intro})
 	}
 }
 
 func TestCreateMeetingTypeTrimsTitleAndDescription(t *testing.T) {
-	response := post(t, NewHandler(NewStore(), fixedClock()), "/api/event-types",
+	response := post(t, emptyCatalog(), "/api/event-types",
 		`{"id":"intro","title":"  Знакомство\t\n","description":"\n\tОбсудим задачу  ","durationMinutes":30}`)
 	if response.Code != http.StatusCreated {
 		t.Fatalf("unexpected response: %d %s", response.Code, response.Body.String())
@@ -113,6 +108,9 @@ func TestCreateMeetingTypeRejectsInvalidFields(t *testing.T) {
 		{"id with cyrillic letters", meetingTypeJSON("знакомство", "Знакомство", "Обсудим задачу", 30), []string{"id"}},
 		{"id starting with hyphen", meetingTypeJSON("-intro", "Знакомство", "Обсудим задачу", 30), []string{"id"}},
 		{"id with a dot", meetingTypeJSON("intro.1", "Знакомство", "Обсудим задачу", 30), []string{"id"}},
+		{"id with a slash", meetingTypeJSON("intro/1", "Знакомство", "Обсудим задачу", 30), []string{"id"}},
+		{"id with a space", meetingTypeJSON("intro 1", "Знакомство", "Обсудим задачу", 30), []string{"id"}},
+		{"id with a question mark", meetingTypeJSON("intro?1", "Знакомство", "Обсудим задачу", 30), []string{"id"}},
 		{"id longer than 64 characters", meetingTypeJSON(strings.Repeat("a", 65), "Знакомство", "Обсудим задачу", 30), []string{"id"}},
 		{"empty title", meetingTypeJSON("intro", "", "Обсудим задачу", 30), []string{"title"}},
 		{"whitespace-only title", meetingTypeJSON("intro", " \t\n ", "Обсудим задачу", 30), []string{"title"}},
@@ -127,7 +125,7 @@ func TestCreateMeetingTypeRejectsInvalidFields(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			handler := NewHandler(NewStore(), fixedClock())
+			handler := emptyCatalog()
 
 			response := post(t, handler, "/api/event-types", tc.body)
 			if response.Code != http.StatusBadRequest {
@@ -171,7 +169,7 @@ func TestCreateMeetingTypeAcceptsLimits(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			response := post(t, NewHandler(NewStore(), fixedClock()), "/api/event-types", tc.body)
+			response := post(t, emptyCatalog(), "/api/event-types", tc.body)
 			if response.Code != http.StatusCreated {
 				t.Fatalf("unexpected response: %d %s", response.Code, response.Body.String())
 			}
@@ -208,7 +206,7 @@ func TestCreateMeetingTypeRejectsBodyOutsideContract(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			handler := NewHandler(NewStore(), fixedClock())
+			handler := emptyCatalog()
 
 			response := post(t, handler, "/api/event-types", tc.body)
 			if response.Code != http.StatusBadRequest {
@@ -229,7 +227,7 @@ func TestCreateMeetingTypeRejectsBodyOutsideContract(t *testing.T) {
 }
 
 func TestCreateMeetingTypeRejectsDuplicateId(t *testing.T) {
-	handler := NewHandler(NewStore(DemoMeetingTypes()...), fixedClock())
+	handler := catalogWith(t, consultation, express)
 
 	response := post(t, handler, "/api/event-types", meetingTypeJSON("express", "Ещё одна экспресс-встреча", "Короткий разговор", 15))
 	if response.Code != http.StatusConflict {
@@ -245,17 +243,13 @@ func TestCreateMeetingTypeRejectsDuplicateId(t *testing.T) {
 
 	var catalog []meetingTypeBody
 	decodeJSON(t, get(t, handler, "/api/event-types"), &catalog)
-	want := []meetingTypeBody{
-		{ID: "consultation", Title: "Консультация", Description: "Разберём вопрос и наметим шаги", DurationMinutes: 60},
-		{ID: "express", Title: "Экспресс-встреча", Description: "Короткий разговор на 15 минут", DurationMinutes: 15},
-	}
-	if !slices.Equal(catalog, want) {
-		t.Fatalf("duplicate must not change the catalog:\n got %+v\nwant %+v", catalog, want)
+	if !slices.Equal(catalog, []meetingTypeBody{consultation, express}) {
+		t.Fatalf("duplicate must not change the catalog:\n got %+v\nwant %+v", catalog, []meetingTypeBody{consultation, express})
 	}
 }
 
 func TestCreateMeetingTypeReportsFieldErrorsBeforeDuplicateId(t *testing.T) {
-	handler := NewHandler(NewStore(DemoMeetingTypes()...), fixedClock())
+	handler := catalogWith(t, consultation, express)
 
 	response := post(t, handler, "/api/event-types", meetingTypeJSON("express", "", "Обсудим задачу", 30))
 	if response.Code != http.StatusBadRequest {

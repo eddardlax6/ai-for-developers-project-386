@@ -10,8 +10,10 @@ import (
 	"testing"
 )
 
-// bookingConfirmationBody повторяет модель BookingConfirmation контракта, не опираясь на типы сервера.
-// В модели нет guestEmail: декодирование запрещает неизвестные поля, поэтому email гостя в ответе будет замечен.
+/*
+bookingConfirmationBody повторяет модель BookingConfirmation контракта, не опираясь на типы сервера.
+В модели нет guestEmail: декодирование запрещает неизвестные поля, поэтому email гостя в ответе будет замечен.
+*/
 type bookingConfirmationBody struct {
 	ID               string `json:"id"`
 	MeetingTypeID    string `json:"meetingTypeId"`
@@ -72,7 +74,7 @@ func assertSlotUnavailable(t *testing.T, response *httptest.ResponseRecorder) {
 }
 
 func TestCreateBookingReturnsConfirmation(t *testing.T) {
-	handler := NewHandler(NewStore(DemoMeetingTypes()...), fixedClock())
+	handler := catalogWith(t, consultation, express)
 
 	// Пятница, 16 января 2026 года, 10:00 по Москве — «Консультация» длится 60 минут.
 	response := createBooking(t, handler, bookingJSON("consultation", "2026-01-16T07:00:00Z", "Анна", "anna@example.com"))
@@ -91,7 +93,7 @@ func TestCreateBookingReturnsConfirmation(t *testing.T) {
 }
 
 func TestCreateBookingAllowsAdjacentBookings(t *testing.T) {
-	handler := NewHandler(NewStore(DemoMeetingTypes()...), fixedClock())
+	handler := catalogWith(t, consultation, express)
 
 	// Интервалы полуоткрытые: встреча с 10:00 до 11:00 и встреча, начинающаяся ровно в 11:00, не конфликтуют.
 	first := decodeConfirmation(t, createBooking(t, handler, bookingJSON("consultation", "2026-01-16T07:00:00Z", "Анна", "anna@example.com")))
@@ -106,7 +108,7 @@ func TestCreateBookingAllowsAdjacentBookings(t *testing.T) {
 }
 
 func TestCreateBookingRejectsOverlappingBooking(t *testing.T) {
-	handler := NewHandler(NewStore(DemoMeetingTypes()...), fixedClock())
+	handler := catalogWith(t, consultation, express)
 
 	decodeConfirmation(t, createBooking(t, handler, bookingJSON("consultation", "2026-01-16T07:00:00Z", "Анна", "anna@example.com")))
 
@@ -130,10 +132,7 @@ func TestCreateBookingRejectsPartialOverlapOfDifferentDurations(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			handler := NewHandler(NewStore(DemoMeetingTypes()...), fixedClock())
-			if response := post(t, handler, "/api/event-types", meetingTypeJSON("intro", "Знакомство", "Обсудим задачу", 30)); response.Code != http.StatusCreated {
-				t.Fatalf("unexpected response: %d %s", response.Code, response.Body.String())
-			}
+			handler := catalogWith(t, consultation, intro)
 
 			decodeConfirmation(t, createBooking(t, handler, tc.first))
 			assertSlotUnavailable(t, createBooking(t, handler, tc.second))
@@ -142,7 +141,7 @@ func TestCreateBookingRejectsPartialOverlapOfDifferentDurations(t *testing.T) {
 }
 
 func TestCreateBookingRejectsSameSlotForAnotherMeetingType(t *testing.T) {
-	handler := NewHandler(NewStore(DemoMeetingTypes()...), fixedClock())
+	handler := catalogWith(t, consultation, express)
 
 	decodeConfirmation(t, createBooking(t, handler, bookingJSON("consultation", "2026-01-16T07:00:00Z", "Анна", "anna@example.com")))
 
@@ -161,13 +160,15 @@ func hasSlot(slots []slotBody, startsAt string) bool {
 }
 
 func TestCreateBookingRemovesSlotFromListingOfEveryMeetingType(t *testing.T) {
-	handler := NewHandler(NewStore(DemoMeetingTypes()...), fixedClock())
+	handler := catalogWith(t, consultation, express)
 
 	// Пятница, 16 января: «Консультация» с 10:00 до 11:00 по Москве.
 	decodeConfirmation(t, createBooking(t, handler, bookingJSON("consultation", "2026-01-16T07:00:00Z", "Анна", "anna@example.com")))
 
-	// Из 33 стартов «Консультации» (каждые 15 минут) пропадают 09:15–10:45 — семь стартов, чей час пересекает 10:00–11:00;
-	// 09:00 и 11:00 остаются.
+	/*
+		Из 33 стартов «Консультации» (каждые 15 минут) пропадают 09:15–10:45 — семь стартов, чей час
+		пересекает 10:00–11:00; 09:00 и 11:00 остаются.
+	*/
 	consultations := decodeSlots(t, listSlots(t, handler, "consultation", "2026-01-16", "2026-01-16"))
 	if len(consultations) != 26 {
 		t.Fatalf("unexpected number of consultation slots: %d", len(consultations))
@@ -184,17 +185,17 @@ func TestCreateBookingRemovesSlotFromListingOfEveryMeetingType(t *testing.T) {
 	}
 
 	// 36 стартов «Экспресс-встречи» без 10:00, 10:15, 10:30 и 10:45 — 32; 09:45 и 11:00 остаются.
-	express := decodeSlots(t, listSlots(t, handler, "express", "2026-01-16", "2026-01-16"))
-	if len(express) != 32 {
-		t.Fatalf("unexpected number of express slots: %d", len(express))
+	expressSlots := decodeSlots(t, listSlots(t, handler, "express", "2026-01-16", "2026-01-16"))
+	if len(expressSlots) != 32 {
+		t.Fatalf("unexpected number of express slots: %d", len(expressSlots))
 	}
 	for _, startsAt := range []string{"2026-01-16T07:00:00Z", "2026-01-16T07:15:00Z", "2026-01-16T07:30:00Z", "2026-01-16T07:45:00Z"} {
-		if hasSlot(express, startsAt) {
+		if hasSlot(expressSlots, startsAt) {
 			t.Fatalf("booked start %s must not be offered", startsAt)
 		}
 	}
 	for _, startsAt := range []string{"2026-01-16T06:45:00Z", "2026-01-16T08:00:00Z"} {
-		if !hasSlot(express, startsAt) {
+		if !hasSlot(expressSlots, startsAt) {
 			t.Fatalf("free start %s must still be offered", startsAt)
 		}
 	}
@@ -231,7 +232,7 @@ func TestCreateBookingRejectsInvalidFields(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			handler := NewHandler(NewStore(DemoMeetingTypes()...), fixedClock())
+			handler := catalogWith(t, consultation, express)
 
 			response := createBooking(t, handler, tc.body)
 			if response.Code != http.StatusBadRequest {
@@ -269,7 +270,7 @@ func TestCreateBookingAcceptsFieldLimits(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := decodeConfirmation(t, createBooking(t, NewHandler(NewStore(DemoMeetingTypes()...), fixedClock()), tc.body))
+			got := decodeConfirmation(t, createBooking(t, catalogWith(t, consultation, express), tc.body))
 			got.ID = ""
 			if got != tc.want {
 				t.Fatalf("unexpected response body:\n got %+v\nwant %+v", got, tc.want)
@@ -300,7 +301,7 @@ func TestCreateBookingRejectsBodyOutsideContract(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			handler := NewHandler(NewStore(DemoMeetingTypes()...), fixedClock())
+			handler := catalogWith(t, consultation, express)
 
 			response := createBooking(t, handler, tc.body)
 			if response.Code != http.StatusBadRequest {
@@ -318,7 +319,7 @@ func TestCreateBookingRejectsBodyOutsideContract(t *testing.T) {
 }
 
 func TestCreateBookingReturnsNotFoundForUnknownMeetingType(t *testing.T) {
-	response := createBooking(t, NewHandler(NewStore(DemoMeetingTypes()...), fixedClock()),
+	response := createBooking(t, catalogWith(t, consultation, express),
 		bookingJSON("unknown", "2026-01-16T07:00:00Z", "Анна", "anna@example.com"))
 
 	if response.Code != http.StatusNotFound {
@@ -331,7 +332,7 @@ func TestCreateBookingReturnsNotFoundForUnknownMeetingType(t *testing.T) {
 }
 
 func TestCreateBookingReportsInvalidFieldsBeforeUnknownMeetingType(t *testing.T) {
-	response := createBooking(t, NewHandler(NewStore(DemoMeetingTypes()...), fixedClock()),
+	response := createBooking(t, catalogWith(t, consultation, express),
 		bookingJSON("unknown", "2026-01-16T07:00:00Z", "", "anna@example.com"))
 
 	if response.Code != http.StatusBadRequest {
@@ -345,7 +346,7 @@ func TestCreateBookingReportsInvalidFieldsBeforeUnknownMeetingType(t *testing.T)
 
 func TestCreateBookingReportsUnknownMeetingTypeBeforeUnavailableSlot(t *testing.T) {
 	// Вчерашний старт недоступен, но тип встречи проверяется раньше.
-	response := createBooking(t, NewHandler(NewStore(DemoMeetingTypes()...), fixedClock()),
+	response := createBooking(t, catalogWith(t, consultation, express),
 		bookingJSON("unknown", "2026-01-14T07:00:00Z", "Анна", "anna@example.com"))
 
 	if response.Code != http.StatusNotFound {
@@ -378,7 +379,7 @@ func TestCreateBookingRejectsSlotOutsideBookingRules(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			handler := NewHandler(NewStore(DemoMeetingTypes()...), fixedClock())
+			handler := catalogWith(t, consultation, express)
 
 			response := createBooking(t, handler, tc.body)
 			if response.Code != http.StatusConflict {
@@ -393,10 +394,12 @@ func TestCreateBookingRejectsSlotOutsideBookingRules(t *testing.T) {
 }
 
 func TestCreateBookingAllowsLastSlotOfTheWindowAndOfTheDay(t *testing.T) {
-	handler := NewHandler(NewStore(DemoMeetingTypes()...), fixedClock())
+	handler := catalogWith(t, consultation, express)
 
-	// Последний будний день окна — среда 28 января; «Экспресс-встреча» в 17:45 заканчивается ровно в 18:00.
-	// Сегодня в 09:45 — первый старт, строго позже текущих 09:30.
+	/*
+		Последний будний день окна — среда 28 января; «Экспресс-встреча» в 17:45 заканчивается ровно в 18:00.
+		Сегодня в 09:45 — первый старт, строго позже текущих 09:30.
+	*/
 	for _, startsAt := range []string{"2026-01-28T14:45:00Z", "2026-01-15T06:45:00Z"} {
 		got := decodeConfirmation(t, createBooking(t, handler, bookingJSON("express", startsAt, "Анна", "anna@example.com")))
 		if got.StartsAt != startsAt {
@@ -406,10 +409,12 @@ func TestCreateBookingAllowsLastSlotOfTheWindowAndOfTheDay(t *testing.T) {
 }
 
 func TestCreateBookingAllowsOnlyOneOfConcurrentOverlappingRequests(t *testing.T) {
-	handler := NewHandler(NewStore(DemoMeetingTypes()...), fixedClock())
+	handler := catalogWith(t, consultation, express)
 
-	// Двадцать одновременных запросов на пересекающиеся интервалы: половина на 10:00, половина на 10:15
-	// (обе «Консультации» по часу перекрываются). Успех возможен ровно один.
+	/*
+		Двадцать одновременных запросов на пересекающиеся интервалы: половина на 10:00, половина на 10:15
+		(обе «Консультации» по часу перекрываются). Успех возможен ровно один.
+	*/
 	const requests = 20
 	start := make(chan struct{})
 	codes := make(chan int, requests)

@@ -9,8 +9,10 @@ import (
 	"time"
 )
 
-// ownerBookingBody повторяет модель OwnerBooking контракта, не опираясь на типы сервера.
-// Модель содержит guestEmail: декодирование запрещает неизвестные поля, поэтому лишнее поле будет замечено.
+/*
+ownerBookingBody повторяет модель OwnerBooking контракта, не опираясь на типы сервера.
+Модель содержит guestEmail: декодирование запрещает неизвестные поля, поэтому лишнее поле будет замечено.
+*/
 type ownerBookingBody struct {
 	ID               string `json:"id"`
 	MeetingTypeID    string `json:"meetingTypeId"`
@@ -42,7 +44,7 @@ func decodeOwnerBookings(t *testing.T, response *httptest.ResponseRecorder) []ow
 }
 
 func TestListOwnerBookingsReturnsEmptyArrayWhenStoreHasNoBookings(t *testing.T) {
-	response := listOwnerBookings(t, NewHandler(NewStore(DemoMeetingTypes()...), fixedClock()))
+	response := listOwnerBookings(t, catalogWith(t, consultation, express))
 
 	// Строковая проверка отличает пустой массив [] от null.
 	if body := strings.TrimSpace(response.Body.String()); response.Code != http.StatusOK || body != "[]" {
@@ -51,10 +53,7 @@ func TestListOwnerBookingsReturnsEmptyArrayWhenStoreHasNoBookings(t *testing.T) 
 }
 
 func TestListOwnerBookingsReturnsBookingsOfEveryTypeSortedByStart(t *testing.T) {
-	handler := NewHandler(NewStore(DemoMeetingTypes()...), fixedClock())
-	if response := post(t, handler, "/api/event-types", meetingTypeJSON("intro", "Знакомство", "Обсудим задачу", 30)); response.Code != http.StatusCreated {
-		t.Fatalf("unexpected response: %d %s", response.Code, response.Body.String())
-	}
+	handler := catalogWith(t, consultation, intro)
 
 	// Записи создаются не в хронологическом порядке: сначала вторник 20 января, затем пятница 16 января.
 	// Идентификаторы генерирует сервер — берём их из подтверждений.
@@ -81,10 +80,8 @@ func settableClock(now *time.Time) func() time.Time {
 func TestListOwnerBookingsExcludesEndedMeetings(t *testing.T) {
 	// Записи создаются 15 января в 09:30; затем часы идут вперёд — до начала встреч, во время и после окончания.
 	now := fixedNow
-	handler := NewHandler(NewStore(DemoMeetingTypes()...), settableClock(&now))
-	if response := post(t, handler, "/api/event-types", meetingTypeJSON("intro", "Знакомство", "Обсудим задачу", 30)); response.Code != http.StatusCreated {
-		t.Fatalf("unexpected response: %d %s", response.Code, response.Body.String())
-	}
+	handler := NewHandler(NewStore(), settableClock(&now))
+	createMeetingTypes(t, handler, consultation, intro)
 	// Анна — «Консультация» с 10:00 до 11:00 по Москве; Борис — «Знакомство» с 11:00 до 11:30.
 	anna := decodeConfirmation(t, createBooking(t, handler, bookingJSON("consultation", "2026-01-16T07:00:00Z", "Анна", "anna@example.com")))
 	boris := decodeConfirmation(t, createBooking(t, handler, bookingJSON("intro", "2026-01-16T08:00:00Z", "Борис", "boris@example.com")))
@@ -118,10 +115,7 @@ func TestListOwnerBookingsExcludesEndedMeetings(t *testing.T) {
 }
 
 func TestGuestResponsesDoNotRevealGuestEmailOrOtherBookings(t *testing.T) {
-	handler := NewHandler(NewStore(DemoMeetingTypes()...), fixedClock())
-	if response := post(t, handler, "/api/event-types", meetingTypeJSON("intro", "Знакомство", "Обсудим задачу", 30)); response.Code != http.StatusCreated {
-		t.Fatalf("unexpected response: %d %s", response.Code, response.Body.String())
-	}
+	handler := catalogWith(t, consultation, intro)
 
 	// Анна записана первой: её email, имя и идентификатор записи не должны появляться ни в одном гостевом ответе.
 	annaResponse := createBooking(t, handler, bookingJSON("consultation", "2026-01-16T07:00:00Z", "Анна", "anna@example.com"))

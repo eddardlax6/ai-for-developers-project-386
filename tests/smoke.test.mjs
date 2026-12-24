@@ -18,19 +18,27 @@ test("календарь открывается и получает ответ A
 });
 
 test("каталог типов встреч отдаётся через фронтенд по контракту", async () => {
+  // Сервер стартует с пустым каталогом: тип создаём сами с уникальным идентификатором — тест повторяем без перезапуска.
+  const meetingType = { id: `smoke-${Date.now()}`, title: "Демонстрация", description: "Покажем, как работает сервис", durationMinutes: 60 };
+  const created = await fetch(new URL("/api/event-types", origin), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(meetingType),
+  });
+  assert.equal(created.status, 201);
+  assert.match(created.headers.get("content-type") ?? "", /^application\/json/);
+  assert.deepEqual(await created.json(), meetingType);
+
   const response = await fetch(new URL("/api/event-types", origin));
   assert.equal(response.status, 200);
   assert.match(response.headers.get("content-type") ?? "", /^application\/json/);
 
   const types = await response.json();
-  assert.equal(types.length, 2);
-  assert.deepEqual(
-    types.map(({ id, title, description, durationMinutes }) => ({ id, title, description, durationMinutes })),
-    [
-      { id: "consultation", title: "Консультация", description: "Разберём вопрос и наметим шаги", durationMinutes: 60 },
-      { id: "express", title: "Экспресс-встреча", description: "Короткий разговор на 15 минут", durationMinutes: 15 },
-    ],
-  );
+  assert.ok(Array.isArray(types), "каталог — массив, а не null");
+  for (const type of types) {
+    assert.deepEqual(Object.keys(type).sort(), ["description", "durationMinutes", "id", "title"]);
+  }
+  assert.ok(types.some((type) => type.id === meetingType.id), "созданный тип входит в каталог");
 });
 
 test("страница каталога подключает скрипт и показывает пустое состояние до загрузки", async () => {
@@ -108,7 +116,7 @@ test("предстоящие встречи владельца отдаются 
 });
 
 test("страница выбора времени подключает скрипт и ведёт назад в каталог", async () => {
-  const booking = await fetch(new URL("/booking?type=consultation", origin));
+  const booking = await fetch(new URL("/booking?type=demo", origin));
   assert.equal(booking.status, 200);
   const content = await booking.text();
   assert.ok(content.includes("<h1>Выбор времени</h1>"));
@@ -123,9 +131,18 @@ test("страница выбора времени подключает скри
 });
 
 test("слоты типа встречи отдаются через фронтенд по контракту", async () => {
-  // Берём первый будний день вперёд по Москве: в нём «Консультации» всегда 33 старта с 09:00 до 17:00.
+  // Свой тип встречи на 60 минут с уникальным идентификатором и первый будний день вперёд по Москве:
+  // браузерные сценарии записывают на последний будний день окна, поэтому здесь всегда 33 старта с 09:00 до 17:00.
+  const id = `smoke-slots-${Date.now()}`;
+  const created = await fetch(new URL("/api/event-types", origin), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ id, title: "Консультация", description: "Разберём вопрос и наметим шаги", durationMinutes: 60 }),
+  });
+  assert.equal(created.status, 201);
+
   const weekday = firstWeekdayAhead();
-  const response = await fetch(new URL(`/api/event-types/consultation/slots?from=${weekday}&to=${weekday}`, origin));
+  const response = await fetch(new URL(`/api/event-types/${id}/slots?from=${weekday}&to=${weekday}`, origin));
   assert.equal(response.status, 200);
   assert.match(response.headers.get("content-type") ?? "", /^application\/json/);
 

@@ -33,6 +33,41 @@ func fixedClock() func() time.Time {
 	return func() time.Time { return fixedNow }
 }
 
+// Типы встреч, которые тесты создают через API: каталог сервера стартует пустым.
+var (
+	consultation = meetingTypeBody{ID: "consultation", Title: "Консультация", Description: "Разберём вопрос и наметим шаги", DurationMinutes: 60}
+	express      = meetingTypeBody{ID: "express", Title: "Экспресс-встреча", Description: "Короткий разговор на 15 минут", DurationMinutes: 15}
+	intro        = meetingTypeBody{ID: "intro", Title: "Знакомство", Description: "Обсудим задачу", DurationMinutes: 30}
+)
+
+// emptyCatalog собирает обработчик над пустым хранилищем с фиксированными часами.
+func emptyCatalog() http.Handler {
+	return NewHandler(NewStore(), fixedClock())
+}
+
+// createMeetingTypes создаёт типы встреч через POST /api/event-types — так же, как это делает владелец.
+func createMeetingTypes(t *testing.T, handler http.Handler, types ...meetingTypeBody) {
+	t.Helper()
+	for _, meetingType := range types {
+		body := meetingTypeJSON(meetingType.ID, meetingType.Title, meetingType.Description, meetingType.DurationMinutes)
+		response := post(t, handler, "/api/event-types", body)
+		if response.Code != http.StatusCreated {
+			t.Fatalf("create meeting type %q: %d %s", meetingType.ID, response.Code, response.Body.String())
+		}
+	}
+}
+
+/*
+catalogWith собирает обработчик над пустым хранилищем с фиксированными часами и заполняет его каталог типами:
+сервер стартует с пустым каталогом, поэтому тесты не опираются на предзаполненные данные.
+*/
+func catalogWith(t *testing.T, types ...meetingTypeBody) http.Handler {
+	t.Helper()
+	handler := emptyCatalog()
+	createMeetingTypes(t, handler, types...)
+	return handler
+}
+
 func get(t *testing.T, handler http.Handler, path string) *httptest.ResponseRecorder {
 	t.Helper()
 	response := httptest.NewRecorder()
@@ -50,7 +85,7 @@ func decodeJSON(t *testing.T, response *httptest.ResponseRecorder, v any) {
 }
 
 func TestHealth(t *testing.T) {
-	response := get(t, NewHandler(NewStore(), fixedClock()), "/api/health")
+	response := get(t, emptyCatalog(), "/api/health")
 	if response.Code != http.StatusOK || response.Header().Get("Content-Type") != "application/json" {
 		t.Fatalf("unexpected response: %d %v", response.Code, response.Header())
 	}
@@ -61,8 +96,8 @@ func TestHealth(t *testing.T) {
 	}
 }
 
-func TestListMeetingTypesReturnsDemoCatalog(t *testing.T) {
-	handler := NewHandler(NewStore(DemoMeetingTypes()...), fixedClock())
+func TestListMeetingTypesReturnsCreatedTypesInOrder(t *testing.T) {
+	handler := catalogWith(t, consultation, express)
 
 	response := get(t, handler, "/api/event-types")
 	if response.Code != http.StatusOK || response.Header().Get("Content-Type") != "application/json" {
@@ -71,17 +106,13 @@ func TestListMeetingTypesReturnsDemoCatalog(t *testing.T) {
 
 	var body []meetingTypeBody
 	decodeJSON(t, response, &body)
-	want := []meetingTypeBody{
-		{ID: "consultation", Title: "Консультация", Description: "Разберём вопрос и наметим шаги", DurationMinutes: 60},
-		{ID: "express", Title: "Экспресс-встреча", Description: "Короткий разговор на 15 минут", DurationMinutes: 15},
-	}
-	if !slices.Equal(body, want) {
-		t.Fatalf("unexpected catalog:\n got %+v\nwant %+v", body, want)
+	if !slices.Equal(body, []meetingTypeBody{consultation, express}) {
+		t.Fatalf("unexpected catalog:\n got %+v\nwant %+v", body, []meetingTypeBody{consultation, express})
 	}
 }
 
 func TestListMeetingTypesReturnsEmptyArrayWhenStoreIsEmpty(t *testing.T) {
-	response := get(t, NewHandler(NewStore(), fixedClock()), "/api/event-types")
+	response := get(t, emptyCatalog(), "/api/event-types")
 
 	if response.Code != http.StatusOK {
 		t.Fatalf("unexpected response: %d %s", response.Code, response.Body.String())

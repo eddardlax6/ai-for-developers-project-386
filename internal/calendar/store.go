@@ -30,8 +30,8 @@ type Booking struct {
 }
 
 /*
-Store держит данные календаря в памяти процесса. Одна блокировка на все данные:
-проверка и запись бронирования выполняются атомарно.
+Store держит данные календаря в памяти процесса и стартует пустым: каталог наполняет владелец.
+Одна блокировка на все данные: проверка и запись бронирования выполняются атомарно.
 */
 type Store struct {
 	mu           sync.RWMutex
@@ -41,9 +41,9 @@ type Store struct {
 	busy []Interval
 }
 
-// NewStore возвращает хранилище с начальными типами встреч; без аргументов — пустое.
-func NewStore(initial ...MeetingType) *Store {
-	return &Store{meetingTypes: append([]MeetingType{}, initial...)}
+// NewStore возвращает пустое хранилище.
+func NewStore() *Store {
+	return &Store{}
 }
 
 // MeetingTypes возвращает копию каталога в порядке добавления; пустой каталог — пустой срез, не nil.
@@ -154,16 +154,4 @@ func newBookingID() (string, error) {
 		return "", fmt.Errorf("generate booking id: %w", err)
 	}
 	return hex.EncodeToString(bytes[:]), nil
-}
-
-/*
-DemoMeetingTypes — типы встреч, с которыми сервер стартует: гостю нужен каталог
-до того, как владелец создал собственные типы. Тип «Знакомство» не входит —
-по сценарию README его создаёт владелец.
-*/
-func DemoMeetingTypes() []MeetingType {
-	return []MeetingType{
-		{ID: "consultation", Title: "Консультация", Description: "Разберём вопрос и наметим шаги", DurationMinutes: 60},
-		{ID: "express", Title: "Экспресс-встреча", Description: "Короткий разговор на 15 минут", DurationMinutes: 15},
-	}
 }

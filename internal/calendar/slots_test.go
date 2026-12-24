@@ -45,8 +45,10 @@ func parseTime(t *testing.T, value string) time.Time {
 	return parsed
 }
 
-// assertSlotGrid проверяет, что слоты идут по возрастанию по сетке 15 минут, каждый длится duration
-// и лежит в рабочие часы буднего дня по Москве (метки в ответе — в UTC).
+/*
+assertSlotGrid проверяет, что слоты идут по возрастанию по сетке 15 минут, каждый длится duration
+и лежит в рабочие часы буднего дня по Москве (метки в ответе — в UTC).
+*/
 func assertSlotGrid(t *testing.T, slots []slotBody, duration time.Duration) {
 	t.Helper()
 	moscow, err := time.LoadLocation("Europe/Moscow")
@@ -77,7 +79,7 @@ func assertSlotGrid(t *testing.T, slots []slotBody, duration time.Duration) {
 }
 
 func TestListAvailableSlotsReturnsWholeWorkingDay(t *testing.T) {
-	handler := NewHandler(NewStore(DemoMeetingTypes()...), fixedClock())
+	handler := catalogWith(t, consultation)
 
 	// Пятница, 16 января 2026 года — целый рабочий день для «Консультации» (60 минут).
 	got := decodeSlots(t, listSlots(t, handler, "consultation", "2026-01-16", "2026-01-16"))
@@ -100,10 +102,8 @@ func TestListAvailableSlotsReturnsWholeWorkingDay(t *testing.T) {
 }
 
 func TestListAvailableSlotsEndsLastSlotAtSixPmForAnyDuration(t *testing.T) {
-	handler := NewHandler(NewStore(DemoMeetingTypes()...), fixedClock())
-	if response := post(t, handler, "/api/event-types", meetingTypeJSON("intro", "Знакомство", "Обсудим задачу", 45)); response.Code != http.StatusCreated {
-		t.Fatalf("unexpected response: %d %s", response.Code, response.Body.String())
-	}
+	fortyFiveMinutes := meetingTypeBody{ID: "intro", Title: "Знакомство", Description: "Обсудим задачу", DurationMinutes: 45}
+	handler := catalogWith(t, fortyFiveMinutes)
 
 	// Длительность слота равна длительности типа; последний старт для 45 минут — 17:15, окончание ровно в 18:00.
 	got := decodeSlots(t, listSlots(t, handler, "intro", "2026-01-16", "2026-01-16"))
@@ -121,7 +121,7 @@ func TestListAvailableSlotsEndsLastSlotAtSixPmForAnyDuration(t *testing.T) {
 }
 
 func TestListAvailableSlotsExcludesStartsUpToNow(t *testing.T) {
-	handler := NewHandler(NewStore(DemoMeetingTypes()...), fixedClock())
+	handler := catalogWith(t, consultation)
 
 	// Сегодня четверг 15 января, сейчас 09:30: старты 09:00, 09:15 и 09:30 уже недоступны, первый — 09:45.
 	got := decodeSlots(t, listSlots(t, handler, "consultation", "2026-01-15", "2026-01-15"))
@@ -136,7 +136,7 @@ func TestListAvailableSlotsExcludesStartsUpToNow(t *testing.T) {
 }
 
 func TestListAvailableSlotsReturnsNoSlotsOutsideBookingWindow(t *testing.T) {
-	handler := NewHandler(NewStore(DemoMeetingTypes()...), fixedClock())
+	handler := catalogWith(t, consultation)
 
 	// Окно записи — 15–28 января: вчерашний день и день через 14 дней не дают слотов.
 	for _, day := range []string{"2026-01-14", "2026-01-29"} {
@@ -152,7 +152,7 @@ func TestListAvailableSlotsReturnsNoSlotsOutsideBookingWindow(t *testing.T) {
 }
 
 func TestListAvailableSlotsKeepsOnlyDaysInsideBookingWindow(t *testing.T) {
-	handler := NewHandler(NewStore(DemoMeetingTypes()...), fixedClock())
+	handler := catalogWith(t, consultation)
 
 	// Диапазон 10–23 января: слоты начинаются с сегодняшних 09:45, дни 10–14 отрезаны окном.
 	got := decodeSlots(t, listSlots(t, handler, "consultation", "2026-01-10", "2026-01-23"))
@@ -170,7 +170,7 @@ func TestListAvailableSlotsKeepsOnlyDaysInsideBookingWindow(t *testing.T) {
 }
 
 func TestListAvailableSlotsSkipsWeekendsAndSortsByStart(t *testing.T) {
-	handler := NewHandler(NewStore(DemoMeetingTypes()...), fixedClock())
+	handler := catalogWith(t, consultation)
 
 	// Пятница 16 января и понедельник 19 января: между ними выходные, слоты идут по возрастанию.
 	got := decodeSlots(t, listSlots(t, handler, "consultation", "2026-01-16", "2026-01-19"))
@@ -194,7 +194,7 @@ func TestListAvailableSlotsSkipsWeekendsAndSortsByStart(t *testing.T) {
 }
 
 func TestListAvailableSlotsCoversWholeBookingWindow(t *testing.T) {
-	handler := NewHandler(NewStore(DemoMeetingTypes()...), fixedClock())
+	handler := catalogWith(t, consultation)
 
 	// Окно записи целиком, 15–28 января: 30 сегодняшних слотов и 9 полных будней по 33.
 	got := decodeSlots(t, listSlots(t, handler, "consultation", "2026-01-15", "2026-01-28"))
@@ -227,8 +227,7 @@ func TestListAvailableSlotsRejectsInvalidDateRange(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			response := get(t, NewHandler(NewStore(DemoMeetingTypes()...), fixedClock()),
-				"/api/event-types/consultation/slots?"+tc.query)
+			response := get(t, emptyCatalog(), "/api/event-types/consultation/slots?"+tc.query)
 			if response.Code != http.StatusBadRequest {
 				t.Fatalf("unexpected response: %d %s", response.Code, response.Body.String())
 			}
@@ -241,7 +240,7 @@ func TestListAvailableSlotsRejectsInvalidDateRange(t *testing.T) {
 }
 
 func TestListAvailableSlotsReturnsNotFoundForUnknownMeetingType(t *testing.T) {
-	response := listSlots(t, NewHandler(NewStore(DemoMeetingTypes()...), fixedClock()), "unknown", "2026-01-16", "2026-01-16")
+	response := listSlots(t, catalogWith(t, consultation), "unknown", "2026-01-16", "2026-01-16")
 
 	if response.Code != http.StatusNotFound {
 		t.Fatalf("unexpected response: %d %s", response.Code, response.Body.String())
@@ -253,8 +252,7 @@ func TestListAvailableSlotsReturnsNotFoundForUnknownMeetingType(t *testing.T) {
 }
 
 func TestListAvailableSlotsReportsInvalidDatesBeforeUnknownMeetingType(t *testing.T) {
-	response := get(t, NewHandler(NewStore(DemoMeetingTypes()...), fixedClock()),
-		"/api/event-types/unknown/slots?from=2026-01-16&to=2026-01-01")
+	response := get(t, emptyCatalog(), "/api/event-types/unknown/slots?from=2026-01-16&to=2026-01-01")
 
 	if response.Code != http.StatusBadRequest {
 		t.Fatalf("unexpected response: %d %s", response.Code, response.Body.String())
