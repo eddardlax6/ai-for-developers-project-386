@@ -43,4 +43,6 @@ test("форма владельца показывает ошибки у пол�
   await expect(page.getByText("Тип встречи с идентификатором «consultation» уже существует")).toBeVisible();
   await expect(page.getByLabel("Идентификатор")).toHaveAttribute("aria-invalid", "true");
   await expect(page.getByRole("status")).toHaveCount(0);
+  // После ошибки сервера форма снова готова к отправке.
+  await expect(page.getByRole("button", { name: "Создать" })).toBeEnabled();
 });

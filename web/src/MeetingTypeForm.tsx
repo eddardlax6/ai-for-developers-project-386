@@ -146,12 +146,11 @@ export function MeetingTypeForm() {
       setOutcome({ status: "created", title: created.title });
     } catch (error) {
       const body = error instanceof ApiError && isApiErrorBody(error.body) ? error.body : undefined;
+      const serverErrors: FieldErrors = {};
       // Повторный идентификатор знает только сервер: его сообщение показываем у поля «Идентификатор».
       if (error instanceof ApiError && error.status === 409) {
-        setFieldErrors({ id: body?.message ?? "Тип встречи с таким идентификатором уже существует" });
-        return;
+        serverErrors.id = body?.message ?? "Тип встречи с таким идентификатором уже существует";
       }
-      const serverErrors: FieldErrors = {};
       for (const { field, message } of body?.fieldErrors ?? []) {
         if (isField(field)) serverErrors[field] = message;
       }
