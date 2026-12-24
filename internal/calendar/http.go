@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"time"
 )
 
 type health struct {
@@ -23,8 +24,8 @@ type apiError struct {
 	FieldErrors []fieldError `json:"fieldErrors,omitempty"`
 }
 
-// NewHandler собирает маршруты API поверх хранилища.
-func NewHandler(store *Store) http.Handler {
+// NewHandler собирает маршруты API поверх хранилища; now — внедрённые часы для расчёта слотов.
+func NewHandler(store *Store, now func() time.Time) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, health{Status: "ok"})
@@ -34,6 +35,9 @@ func NewHandler(store *Store) http.Handler {
 	})
 	mux.HandleFunc("POST /api/event-types", func(w http.ResponseWriter, r *http.Request) {
 		handleCreateMeetingType(w, r, store)
+	})
+	mux.HandleFunc("GET /api/event-types/{meetingTypeId}/slots", func(w http.ResponseWriter, r *http.Request) {
+		handleListAvailableSlots(w, r, store, now)
 	})
 	return mux
 }

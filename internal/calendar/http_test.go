@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // meetingTypeBody повторяет модель MeetingType контракта, не опираясь на типы сервера.
@@ -16,6 +17,20 @@ type meetingTypeBody struct {
 	Title           string `json:"title"`
 	Description     string `json:"description"`
 	DurationMinutes int    `json:"durationMinutes"`
+}
+
+// fixedNow — «сейчас» для тестов: четверг, 15 января 2026 года, 09:30 по Москве.
+var fixedNow = func() time.Time {
+	now, err := time.Parse(time.RFC3339, "2026-01-15T09:30:00+03:00")
+	if err != nil {
+		panic(err)
+	}
+	return now
+}()
+
+// fixedClock возвращает внедряемые часы, которые всегда показывают fixedNow.
+func fixedClock() func() time.Time {
+	return func() time.Time { return fixedNow }
 }
 
 func get(t *testing.T, handler http.Handler, path string) *httptest.ResponseRecorder {
@@ -35,7 +50,7 @@ func decodeJSON(t *testing.T, response *httptest.ResponseRecorder, v any) {
 }
 
 func TestHealth(t *testing.T) {
-	response := get(t, NewHandler(NewStore()), "/api/health")
+	response := get(t, NewHandler(NewStore(), fixedClock()), "/api/health")
 	if response.Code != http.StatusOK || response.Header().Get("Content-Type") != "application/json" {
 		t.Fatalf("unexpected response: %d %v", response.Code, response.Header())
 	}
@@ -47,7 +62,7 @@ func TestHealth(t *testing.T) {
 }
 
 func TestListMeetingTypesReturnsDemoCatalog(t *testing.T) {
-	handler := NewHandler(NewStore(DemoMeetingTypes()...))
+	handler := NewHandler(NewStore(DemoMeetingTypes()...), fixedClock())
 
 	response := get(t, handler, "/api/event-types")
 	if response.Code != http.StatusOK || response.Header().Get("Content-Type") != "application/json" {
@@ -66,7 +81,7 @@ func TestListMeetingTypesReturnsDemoCatalog(t *testing.T) {
 }
 
 func TestListMeetingTypesReturnsEmptyArrayWhenStoreIsEmpty(t *testing.T) {
-	response := get(t, NewHandler(NewStore()), "/api/event-types")
+	response := get(t, NewHandler(NewStore(), fixedClock()), "/api/event-types")
 
 	if response.Code != http.StatusOK {
 		t.Fatalf("unexpected response: %d %s", response.Code, response.Body.String())

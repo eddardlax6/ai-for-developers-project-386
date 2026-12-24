@@ -20,6 +20,9 @@ Store держит данные календаря в памяти процес�
 type Store struct {
 	mu           sync.RWMutex
 	meetingTypes []MeetingType
+	// busy — занятые интервалы существующих записей; занятость общая для всех типов встреч.
+	// Пока бронирования нет, источник пуст — его наполнит тикет на запись гостя.
+	busy []Interval
 }
 
 // NewStore возвращает хранилище с начальными типами встреч; без аргументов — пустое.
@@ -33,6 +36,25 @@ func (s *Store) MeetingTypes() []MeetingType {
 	defer s.mu.RUnlock()
 	types := make([]MeetingType, 0, len(s.meetingTypes))
 	return append(types, s.meetingTypes...)
+}
+
+// MeetingType возвращает тип встречи по идентификатору.
+func (s *Store) MeetingType(id string) (MeetingType, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for _, meetingType := range s.meetingTypes {
+		if meetingType.ID == id {
+			return meetingType, true
+		}
+	}
+	return MeetingType{}, false
+}
+
+// BusyIntervals возвращает копию занятых интервалов — они исключаются при расчёте свободных слотов.
+func (s *Store) BusyIntervals() []Interval {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return append([]Interval{}, s.busy...)
 }
 
 // ErrMeetingTypeExists возвращается при попытке добавить тип встречи с уже занятым идентификатором.

@@ -16,7 +16,7 @@ func main() {
 	}
 	server := &http.Server{
 		Addr:              addr,
-		Handler:           calendar.NewHandler(calendar.NewStore(calendar.DemoMeetingTypes()...)),
+		Handler:           calendar.NewHandler(calendar.NewStore(calendar.DemoMeetingTypes()...), time.Now),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	log.Fatal(server.ListenAndServe())

@@ -17,7 +17,7 @@ func post(t *testing.T, handler http.Handler, path, body string) *httptest.Respo
 }
 
 func TestCreateMeetingTypeReturnsCreatedType(t *testing.T) {
-	handler := NewHandler(NewStore(DemoMeetingTypes()...))
+	handler := NewHandler(NewStore(DemoMeetingTypes()...), fixedClock())
 
 	response := post(t, handler, "/api/event-types",
 		`{"id":"intro","title":"Знакомство","description":"Обсудим задачу","durationMinutes":30}`)
@@ -45,7 +45,7 @@ func TestCreateMeetingTypeReturnsCreatedType(t *testing.T) {
 }
 
 func TestCreateMeetingTypeTrimsTitleAndDescription(t *testing.T) {
-	response := post(t, NewHandler(NewStore()), "/api/event-types",
+	response := post(t, NewHandler(NewStore(), fixedClock()), "/api/event-types",
 		`{"id":"intro","title":"  Знакомство\t\n","description":"\n\tОбсудим задачу  ","durationMinutes":30}`)
 	if response.Code != http.StatusCreated {
 		t.Fatalf("unexpected response: %d %s", response.Code, response.Body.String())
@@ -127,7 +127,7 @@ func TestCreateMeetingTypeRejectsInvalidFields(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			handler := NewHandler(NewStore())
+			handler := NewHandler(NewStore(), fixedClock())
 
 			response := post(t, handler, "/api/event-types", tc.body)
 			if response.Code != http.StatusBadRequest {
@@ -171,7 +171,7 @@ func TestCreateMeetingTypeAcceptsLimits(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			response := post(t, NewHandler(NewStore()), "/api/event-types", tc.body)
+			response := post(t, NewHandler(NewStore(), fixedClock()), "/api/event-types", tc.body)
 			if response.Code != http.StatusCreated {
 				t.Fatalf("unexpected response: %d %s", response.Code, response.Body.String())
 			}
@@ -208,7 +208,7 @@ func TestCreateMeetingTypeRejectsBodyOutsideContract(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			handler := NewHandler(NewStore())
+			handler := NewHandler(NewStore(), fixedClock())
 
 			response := post(t, handler, "/api/event-types", tc.body)
 			if response.Code != http.StatusBadRequest {
@@ -229,7 +229,7 @@ func TestCreateMeetingTypeRejectsBodyOutsideContract(t *testing.T) {
 }
 
 func TestCreateMeetingTypeRejectsDuplicateId(t *testing.T) {
-	handler := NewHandler(NewStore(DemoMeetingTypes()...))
+	handler := NewHandler(NewStore(DemoMeetingTypes()...), fixedClock())
 
 	response := post(t, handler, "/api/event-types", meetingTypeJSON("express", "Ещё одна экспресс-встреча", "Короткий разговор", 15))
 	if response.Code != http.StatusConflict {
@@ -255,7 +255,7 @@ func TestCreateMeetingTypeRejectsDuplicateId(t *testing.T) {
 }
 
 func TestCreateMeetingTypeReportsFieldErrorsBeforeDuplicateId(t *testing.T) {
-	handler := NewHandler(NewStore(DemoMeetingTypes()...))
+	handler := NewHandler(NewStore(DemoMeetingTypes()...), fixedClock())
 
 	response := post(t, handler, "/api/event-types", meetingTypeJSON("express", "", "Обсудим задачу", 30))
 	if response.Code != http.StatusBadRequest {
