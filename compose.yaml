@@ -1,0 +1,39 @@
+services:
+  api:
+    image: golang:1.26.0-alpine
+    working_dir: /app
+    volumes:
+      - .:/app:ro
+    environment:
+      LISTEN_ADDR: ":8080"
+    command: ["go", "run", "./cmd/calendar"]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/api/health"]
+      interval: 3s
+      timeout: 2s
+      retries: 5
+      start_period: 2m
+
+  web:
+    image: node:22.16.0-bookworm-slim
+    working_dir: /app
+    volumes:
+      - .:/app
+      - node_modules:/app/node_modules
+    environment:
+      API_ORIGIN: http://api:8080
+    depends_on:
+      api:
+        condition: service_healthy
+    command: ["sh", "-ec", "npm ci && exec npm run dev -- --host 0.0.0.0 --strictPort"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5173/').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 3s
+      timeout: 2s
+      retries: 5
+      start_period: 2m
+    ports:
+      - "127.0.0.1:${WEB_PORT:-5173}:5173"
+
+volumes:
+  node_modules:
