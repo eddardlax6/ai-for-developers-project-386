@@ -81,6 +81,30 @@ test("владелец приходит с главной на страницу 
   const content = await page.text();
   assert.ok(content.includes("<h1>Для владельца</h1>"));
   assert.match(content, /<script\b[^>]*type="module"[^>]*src="\/src\/owner\.tsx"[^>]*><\/script>/);
+  // Секция предстоящих встреч — отдельный узел монтирования со своей точкой входа.
+  assert.ok(content.includes('<section id="owner-bookings"'), "На странице владельца есть секция предстоящих встреч");
+  assert.match(content, /<script\b[^>]*type="module"[^>]*src="\/src\/owner-bookings\.tsx"[^>]*><\/script>/);
+});
+
+test("предстоящие встречи владельца отдаются через фронтенд по контракту", async () => {
+  const response = await fetch(new URL("/api/owner/bookings", origin));
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("content-type") ?? "", /^application\/json/);
+
+  // На свежем стеке записей нет; после браузерных сценариев они появляются — проверяем форму каждого элемента.
+  const bookings = await response.json();
+  assert.ok(Array.isArray(bookings), "список — массив, а не null");
+  for (const booking of bookings) {
+    assert.deepEqual(Object.keys(booking).sort(), [
+      "endsAt",
+      "guestEmail",
+      "guestName",
+      "id",
+      "meetingTypeId",
+      "meetingTypeTitle",
+      "startsAt",
+    ]);
+  }
 });
 
 test("страница выбора времени подключает скрипт и ведёт назад в каталог", async () => {

@@ -205,6 +205,67 @@ a:focus-visible { outline: 3px solid #92641f; outline-offset: 4px; }
   font-weight: 650;
 }
 
+/* Предстоящие встречи на странице владельца */
+.owner-bookings { margin: 0 0 2.25rem; }
+
+.owner-bookings-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1.5rem;
+}
+
+.owner-bookings h2 {
+  margin: 0;
+  max-width: none;
+  font-size: 1.35rem;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+
+.owner-bookings .empty,
+.owner-bookings .error[role="alert"] {
+  margin: 1.25rem 0 0;
+  max-width: none;
+  font-size: 1.05rem;
+  font-weight: 650;
+}
+
+.owner-bookings-list {
+  margin: 1.25rem 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 1rem;
+}
+
+.owner-booking {
+  padding: 1.25rem 1.5rem;
+  background: #f3f7f2;
+  border: 1px solid #d5ded3;
+  border-radius: 1rem;
+}
+
+.owner-booking h3 {
+  margin: 0 0 0.5rem;
+  font-size: 1.2rem;
+  line-height: 1.2;
+}
+
+.owner-booking p {
+  margin: 0;
+  max-width: none;
+  font-size: 1.05rem;
+}
+
+.owner-booking .when {
+  color: #175441;
+  font-weight: 650;
+}
+
+.owner-booking .guest { margin-top: 0.25rem; }
+
 /* Календарь слотов на странице выбора времени */
 .booking h2 {
   margin: 0;
@@ -251,7 +312,8 @@ a:focus-visible { outline: 3px solid #92641f; outline-offset: 4px; }
   margin: 0;
 }
 
-.booking button {
+.booking button,
+.owner-bookings-header button {
   font: inherit;
   color: inherit;
   padding: 0.6rem 0.8rem;
@@ -261,8 +323,11 @@ a:focus-visible { outline: 3px solid #92641f; outline-offset: 4px; }
   cursor: pointer;
 }
 
-.booking button:hover { border-color: #216653; }
-.booking button:focus-visible { outline: 3px solid #92641f; outline-offset: 2px; }
+.booking button:hover,
+.owner-bookings-header button:hover { border-color: #216653; }
+.booking button:focus-visible,
+.owner-bookings-header button:focus-visible { outline: 3px solid #92641f; outline-offset: 2px; }
+.owner-bookings-header button:disabled { opacity: 0.6; cursor: wait; }
 
 .booking button[aria-pressed="true"] {
   color: white;
