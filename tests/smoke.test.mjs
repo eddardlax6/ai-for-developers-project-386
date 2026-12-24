@@ -82,3 +82,54 @@ test("владелец приходит с главной на страницу 
   assert.ok(content.includes("<h1>Для владельца</h1>"));
   assert.match(content, /<script\b[^>]*type="module"[^>]*src="\/src\/owner\.tsx"[^>]*><\/script>/);
 });
+
+test("страница выбора времени подключает скрипт и ведёт назад в каталог", async () => {
+  const booking = await fetch(new URL("/booking?type=consultation", origin));
+  assert.equal(booking.status, 200);
+  const content = await booking.text();
+  assert.ok(content.includes("<h1>Выбор времени</h1>"));
+  assert.ok(content.includes("Загружаем свободное время"), "Состояние загрузки видно без JavaScript");
+  assert.match(content, /<script\b[^>]*type="module"[^>]*src="\/src\/booking\.tsx"[^>]*><\/script>/);
+
+  const back = content.match(/<a\b[^>]*\shref="([^"]+)"[^>]*>Все типы встреч<\/a>/);
+  assert.ok(back, "На странице выбора времени есть ссылка в каталог");
+  const catalog = await fetch(new URL(back[1], booking.url));
+  assert.equal(catalog.url, origin + "/meetings");
+  assert.equal(catalog.status, 200);
+});
+
+test("слоты типа встречи отдаются через фронтенд по контракту", async () => {
+  // Берём первый будний день вперёд по Москве: в нём «Консультации» всегда 33 старта с 09:00 до 17:00.
+  const weekday = firstWeekdayAhead();
+  const response = await fetch(new URL(`/api/event-types/consultation/slots?from=${weekday}&to=${weekday}`, origin));
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("content-type") ?? "", /^application\/json/);
+
+  const slots = await response.json();
+  assert.equal(slots.length, 33);
+  const starts = slots.map(({ startsAt }) => startsAt);
+  assert.deepEqual(starts, [...starts].sort(), "слоты отсортированы по возрастанию");
+  assert.deepEqual(slots[0], { startsAt: `${weekday}T06:00:00Z`, endsAt: `${weekday}T07:00:00Z` });
+  assert.deepEqual(slots.at(-1), { startsAt: `${weekday}T14:00:00Z`, endsAt: `${weekday}T15:00:00Z` });
+  for (const { startsAt, endsAt } of slots) {
+    assert.match(startsAt, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/, "метки в UTC");
+    assert.equal(Date.parse(endsAt) - Date.parse(startsAt), 60 * 60 * 1000, "длительность слота равна длительности типа");
+  }
+});
+
+// moscowDate — календарная дата момента по Москве в виде YYYY-MM-DD.
+function moscowDate(moment) {
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone: "Europe/Moscow", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(moment);
+  const get = (type) => parts.find((part) => part.type === type).value;
+  return `${get("year")}-${get("month")}-${get("day")}`;
+}
+
+// firstWeekdayAhead — первый будний день после сегодняшнего по Москве.
+function firstWeekdayAhead() {
+  for (let offset = 1; offset < 14; offset += 1) {
+    const date = moscowDate(new Date(Date.now() + offset * 24 * 60 * 60 * 1000));
+    const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
+    if (weekday !== 0 && weekday !== 6) return date;
+  }
+  throw new Error("впереди нет буднего дня");
+}

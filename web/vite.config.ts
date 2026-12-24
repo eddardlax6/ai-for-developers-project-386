@@ -9,6 +9,7 @@ export default defineConfig({
         fileURLToPath(new URL("./index.html", import.meta.url)),
         fileURLToPath(new URL("./meetings.html", import.meta.url)),
         fileURLToPath(new URL("./owner.html", import.meta.url)),
+        fileURLToPath(new URL("./booking.html", import.meta.url)),
       ],
     },
   },

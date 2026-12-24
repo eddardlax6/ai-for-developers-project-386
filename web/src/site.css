@@ -103,6 +103,11 @@ a:focus-visible { outline: 3px solid #92641f; outline-offset: 4px; }
   font-weight: 650;
 }
 
+.meeting-type .primary {
+  margin-top: 1rem;
+  padding: 0.6rem 1.1rem;
+}
+
 .error { color: #8a2b1e; }
 
 /* Форма нового типа встречи на странице владельца */
@@ -182,4 +187,69 @@ a:focus-visible { outline: 3px solid #92641f; outline-offset: 4px; }
   max-width: none;
   color: #175441;
   font-weight: 650;
+}
+
+/* Календарь слотов на странице выбора времени */
+.booking h2 {
+  margin: 0;
+  max-width: none;
+  font-size: 1.35rem;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+
+.booking .duration {
+  margin: 0.25rem 0 0;
+  color: #175441;
+  font-size: 0.95rem;
+  font-weight: 650;
+}
+
+.booking .hint {
+  margin: 0.5rem 0 1.5rem;
+  max-width: none;
+  font-size: 0.95rem;
+}
+
+.booking fieldset {
+  margin: 0 0 1.5rem;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.booking legend {
+  margin-bottom: 0.5rem;
+  padding: 0;
+  font-weight: 650;
+}
+
+.options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.booking output.empty {
+  display: block;
+  margin: 0;
+}
+
+.booking button {
+  font: inherit;
+  color: inherit;
+  padding: 0.6rem 0.8rem;
+  background: #fff;
+  border: 1px solid #a9bcb0;
+  border-radius: 0.6rem;
+  cursor: pointer;
+}
+
+.booking button:hover { border-color: #216653; }
+.booking button:focus-visible { outline: 3px solid #92641f; outline-offset: 2px; }
+
+.booking button[aria-pressed="true"] {
+  color: white;
+  background: #216653;
+  border-color: #216653;
 }
