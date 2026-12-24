@@ -1,8 +1,12 @@
 package calendar
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
+	"fmt"
 	"sync"
+	"time"
 )
 
 // MeetingType — вариант звонка с названием, описанием и длительностью, который гость выбирает перед выбором времени.
@@ -13,15 +17,26 @@ type MeetingType struct {
 	DurationMinutes int    `json:"durationMinutes"`
 }
 
+// Booking — запись гостя на интервал встречи. GuestEmail видит только владелец: в публичные ответы он не входит.
+type Booking struct {
+	ID               string
+	MeetingTypeID    string
+	MeetingTypeTitle string
+	StartsAt         time.Time
+	EndsAt           time.Time
+	GuestName        string
+	GuestEmail       string
+}
+
 /*
 Store держит данные календаря в памяти процесса. Одна блокировка на все данные:
-позже проверка и запись бронирования должны выполняться атомарно.
+проверка и запись бронирования выполняются атомарно.
 */
 type Store struct {
 	mu           sync.RWMutex
 	meetingTypes []MeetingType
+	bookings     []Booking
 	// busy — занятые интервалы существующих записей; занятость общая для всех типов встреч.
-	// Пока бронирования нет, источник пуст — его наполнит тикет на запись гостя.
 	busy []Interval
 }
 
@@ -71,6 +86,55 @@ func (s *Store) AddMeetingType(meetingType MeetingType) error {
 	}
 	s.meetingTypes = append(s.meetingTypes, meetingType)
 	return nil
+}
+
+// ErrSlotUnavailable возвращается, когда интервал записи не проходит правило доступности слота slotAvailable.
+var ErrSlotUnavailable = errors.New("slot is unavailable")
+
+/*
+AddBooking проверяет доступность интервала по slotAvailable и сохраняет запись атомарно, под одной блокировкой:
+из одновременных пересекающихся запросов успех получает ровно один. Возвращает сохранённую запись с присвоенным идентификатором.
+*/
+func (s *Store) AddBooking(booking Booking, now time.Time) (Booking, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	interval := Interval{Start: booking.StartsAt, End: booking.EndsAt}
+	if !slotAvailable(interval.Start, interval.End, now, s.busy) {
+		return Booking{}, ErrSlotUnavailable
+	}
+	for {
+		id, err := newBookingID()
+		if err != nil {
+			return Booking{}, err
+		}
+		if !s.hasBooking(id) {
+			booking.ID = id
+			break
+		}
+	}
+	s.bookings = append(s.bookings, booking)
+	s.busy = append(s.busy, interval)
+	return booking, nil
+}
+
+// hasBooking вызывается под блокировкой записи.
+func (s *Store) hasBooking(id string) bool {
+	for _, booking := range s.bookings {
+		if booking.ID == id {
+			return true
+		}
+	}
+	return false
+}
+
+// newBookingID возвращает случайный идентификатор записи — 16 шестнадцатеричных символов.
+func newBookingID() (string, error) {
+	var bytes [8]byte
+	if _, err := rand.Read(bytes[:]); err != nil {
+		return "", fmt.Errorf("generate booking id: %w", err)
+	}
+	return hex.EncodeToString(bytes[:]), nil
 }
 
 /*

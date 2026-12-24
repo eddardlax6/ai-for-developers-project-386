@@ -42,17 +42,23 @@ model Slot {
 }
 
 model CreateBooking {
+  /** Идентификатор существующего типа встречи; непустая строка. */
   meetingTypeId: string;
+  /** Момент начала в UTC (RFC 3339): свободный старт, подходящий длительности типа встречи. */
   startsAt: utcDateTime;
+  /** Имя гостя: 1–200 символов после обрезки пробелов по краям. */
   guestName: string;
+  /** Email гостя: 1–254 символа после обрезки, базовая форма адреса (текст, `@`, домен с точкой, без пробелов). */
   guestEmail: string;
 }
 
 model BookingConfirmation {
+  /** Идентификатор записи; генерируется сервером. */
   id: string;
   meetingTypeId: string;
   meetingTypeTitle: string;
   startsAt: utcDateTime;
+  /** Момент окончания в UTC: startsAt плюс длительность типа встречи. */
   endsAt: utcDateTime;
   guestName: string;
 }
@@ -76,6 +82,11 @@ model ApiErrorBody {
 model CreatedMeetingTypeResponse {
   @statusCode statusCode: 201;
   @body body: MeetingType;
+}
+
+model CreatedBookingResponse {
+  @statusCode statusCode: 201;
+  @body body: BookingConfirmation;
 }
 
 model BadRequestResponse {
@@ -124,9 +135,16 @@ interface AvailableSlots {
 
 @route("/api/bookings")
 interface Bookings {
+  /**
+   * Записывает гостя на свободный старт. Сервер проверяет поля, существование типа встречи
+   * и доступность слота по правилам listAvailableSlots: недоступный или пересекающийся
+   * с существующей записью интервал даёт 409 SLOT_UNAVAILABLE; интервалы полуоткрытые,
+   * примыкание разрешено. Проверка доступности и сохранение атомарны. Ответ не раскрывает
+   * email гостя и чужие записи.
+   */
   @post
   @operationId("createBooking")
-  create(@body input: CreateBooking): BookingConfirmation | BadRequestResponse | NotFoundResponse | ConflictResponse;
+  create(@body input: CreateBooking): CreatedBookingResponse | BadRequestResponse | NotFoundResponse | ConflictResponse;
 }
 
 @route("/api/owner/bookings")

@@ -19,7 +19,8 @@ const (
 	maxSlotRangeDays  = 14
 	workStartHour     = 9
 	workEndHour       = 18
-	slotStep          = 15 * time.Minute
+	slotStepMinutes   = 15
+	slotStep          = slotStepMinutes * time.Minute
 )
 
 // moscow — календарный пояс сервиса: даты окна записи и рабочие часы считаются по нему.
@@ -105,9 +106,7 @@ func moscowMidnight(moment time.Time) time.Time {
 
 /*
 availableSlots перебирает старты в запрошенном диапазоне дат (обе даты включительны),
-пересечённом с окном записи, и оставляет свободные: будни, 09:00–18:00, кратно 15 минутам,
-строго позже now, окончание не позже 18:00 и без пересечения с занятыми интервалами.
-Диапазон вне окна даёт пустой срез.
+пересечённом с окном записи, и оставляет доступные по slotAvailable. Диапазон вне окна даёт пустой срез.
 */
 func availableSlots(from, to time.Time, duration time.Duration, now time.Time, busy []Interval) []Slot {
 	windowStart := moscowMidnight(now)
@@ -121,19 +120,52 @@ func availableSlots(from, to time.Time, duration time.Duration, now time.Time, b
 
 	slots := make([]Slot, 0)
 	for day := from; !day.After(to); day = day.AddDate(0, 0, 1) {
-		if day.Weekday() == time.Saturday || day.Weekday() == time.Sunday {
+		if isWeekend(day) {
 			continue
 		}
 		workEnd := time.Date(day.Year(), day.Month(), day.Day(), workEndHour, 0, 0, 0, moscow)
 		for start := time.Date(day.Year(), day.Month(), day.Day(), workStartHour, 0, 0, 0, moscow); !start.Add(duration).After(workEnd); start = start.Add(slotStep) {
 			end := start.Add(duration)
-			if !start.After(now) || intersects(busy, Interval{Start: start, End: end}) {
-				continue
+			if slotAvailable(start, end, now, busy) {
+				slots = append(slots, Slot{StartsAt: start.UTC(), EndsAt: end.UTC()})
 			}
-			slots = append(slots, Slot{StartsAt: start.UTC(), EndsAt: end.UTC()})
 		}
 	}
 	return slots
+}
+
+/*
+slotAvailable — единое правило доступности слота для списка слотов и записи гостя.
+Интервал [start, end) доступен, только если одновременно:
+  - его дата по Москве лежит в окне записи — с сегодняшнего дня по сегодняшний + 13 дней;
+  - день будний, старт не раньше 09:00 и кратен 15 минутам (без секунд);
+  - старт строго позже now;
+  - встреча заканчивается не позже 18:00 того же дня;
+  - интервал не пересекает существующие записи.
+*/
+func slotAvailable(start, end, now time.Time, busy []Interval) bool {
+	day := moscowMidnight(start)
+	windowStart := moscowMidnight(now)
+	if day.Before(windowStart) || day.After(windowStart.AddDate(0, 0, bookingWindowDays-1)) {
+		return false
+	}
+	if isWeekend(day) || !start.After(now) {
+		return false
+	}
+	local := start.In(moscow)
+	if local.Hour() < workStartHour || local.Minute()%slotStepMinutes != 0 || local.Second() != 0 || local.Nanosecond() != 0 {
+		return false
+	}
+	workEnd := time.Date(day.Year(), day.Month(), day.Day(), workEndHour, 0, 0, 0, moscow)
+	if !end.After(start) || end.After(workEnd) {
+		return false
+	}
+	return !intersects(busy, Interval{Start: start, End: end})
+}
+
+// isWeekend сообщает, что календарный день по Москве — суббота или воскресенье.
+func isWeekend(day time.Time) bool {
+	return day.Weekday() == time.Saturday || day.Weekday() == time.Sunday
 }
 
 // intersects сообщает, пересекает ли интервал хотя бы один занятый.

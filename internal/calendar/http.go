@@ -39,6 +39,9 @@ func NewHandler(store *Store, now func() time.Time) http.Handler {
 	mux.HandleFunc("GET /api/event-types/{meetingTypeId}/slots", func(w http.ResponseWriter, r *http.Request) {
 		handleListAvailableSlots(w, r, store, now)
 	})
+	mux.HandleFunc("POST /api/bookings", func(w http.ResponseWriter, r *http.Request) {
+		handleCreateBooking(w, r, store, now)
+	})
 	return mux
 }
 
