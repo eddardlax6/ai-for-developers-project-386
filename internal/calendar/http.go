@@ -2,12 +2,25 @@ package calendar
 
 import (
 	"encoding/json"
+	"fmt"
 	"log"
 	"net/http"
 )
 
 type health struct {
 	Status string `json:"status"`
+}
+
+// fieldError и apiError повторяют модель ApiErrorBody контракта; массив fieldErrors необязателен.
+type fieldError struct {
+	Field   string `json:"field"`
+	Message string `json:"message"`
+}
+
+type apiError struct {
+	Code        string       `json:"code"`
+	Message     string       `json:"message"`
+	FieldErrors []fieldError `json:"fieldErrors,omitempty"`
 }
 
 // NewHandler собирает маршруты API поверх хранилища.
@@ -19,7 +32,31 @@ func NewHandler(store *Store) http.Handler {
 	mux.HandleFunc("GET /api/event-types", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, store.MeetingTypes())
 	})
+	mux.HandleFunc("POST /api/event-types", func(w http.ResponseWriter, r *http.Request) {
+		handleCreateMeetingType(w, r, store)
+	})
 	return mux
+}
+
+func handleCreateMeetingType(w http.ResponseWriter, r *http.Request, store *Store) {
+	request, err := decodeCreateMeetingTypeRequest(w, r)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_REQUEST",
+			"Тело запроса не соответствует контракту: ожидается JSON с полями id, title, description и durationMinutes", nil)
+		return
+	}
+	meetingType, fieldErrors := request.validate()
+	if len(fieldErrors) > 0 {
+		writeError(w, http.StatusBadRequest, "INVALID_REQUEST", "Тип встречи заполнен неверно", fieldErrors)
+		return
+	}
+	// Хранилище возвращает единственную ошибку — ErrMeetingTypeExists.
+	if err := store.AddMeetingType(meetingType); err != nil {
+		writeError(w, http.StatusConflict, "MEETING_TYPE_EXISTS",
+			fmt.Sprintf("Тип встречи с идентификатором «%s» уже существует", meetingType.ID), nil)
+		return
+	}
+	writeJSON(w, http.StatusCreated, meetingType)
 }
 
 func writeJSON(w http.ResponseWriter, status int, value any) {
@@ -28,4 +65,8 @@ func writeJSON(w http.ResponseWriter, status int, value any) {
 	if err := json.NewEncoder(w).Encode(value); err != nil {
 		log.Printf("write response: %v", err)
 	}
+}
+
+func writeError(w http.ResponseWriter, status int, code, message string, fieldErrors []fieldError) {
+	writeJSON(w, status, apiError{Code: code, Message: message, FieldErrors: fieldErrors})
 }

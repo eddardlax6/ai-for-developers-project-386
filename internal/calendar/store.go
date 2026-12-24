@@ -1,6 +1,9 @@
 package calendar
 
-import "sync"
+import (
+	"errors"
+	"sync"
+)
 
 // MeetingType — вариант звонка с названием, описанием и длительностью, который гость выбирает перед выбором времени.
 type MeetingType struct {
@@ -32,9 +35,26 @@ func (s *Store) MeetingTypes() []MeetingType {
 	return append(types, s.meetingTypes...)
 }
 
+// ErrMeetingTypeExists возвращается при попытке добавить тип встречи с уже занятым идентификатором.
+var ErrMeetingTypeExists = errors.New("meeting type already exists")
+
+// AddMeetingType добавляет тип встречи в конец каталога; проверка уникальности идентификатора и запись атомарны.
+func (s *Store) AddMeetingType(meetingType MeetingType) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, existing := range s.meetingTypes {
+		if existing.ID == meetingType.ID {
+			return ErrMeetingTypeExists
+		}
+	}
+	s.meetingTypes = append(s.meetingTypes, meetingType)
+	return nil
+}
+
 /*
-DemoMeetingTypes — типы встреч, с которыми сервер стартует: создание типов появится позже,
-а гостю уже нужен каталог. Тип «Знакомство» не входит — по сценарию README его создаёт владелец.
+DemoMeetingTypes — типы встреч, с которыми сервер стартует: гостю нужен каталог
+до того, как владелец создал собственные типы. Тип «Знакомство» не входит —
+по сценарию README его создаёт владелец.
 */
 func DemoMeetingTypes() []MeetingType {
 	return []MeetingType{

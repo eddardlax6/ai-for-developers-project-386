@@ -73,6 +73,11 @@ model ApiErrorBody {
   fieldErrors?: FieldError[];
 }
 
+model CreatedMeetingTypeResponse {
+  @statusCode statusCode: 201;
+  @body body: MeetingType;
+}
+
 model BadRequestResponse {
   @statusCode statusCode: 400;
   @body body: ApiErrorBody;
@@ -96,7 +101,7 @@ interface MeetingTypes {
 
   @post
   @operationId("createMeetingType")
-  create(@body input: CreateMeetingType): MeetingType | BadRequestResponse | ConflictResponse;
+  create(@body input: CreateMeetingType): CreatedMeetingTypeResponse | BadRequestResponse | ConflictResponse;
 }
 
 @route("/api/event-types/{meetingTypeId}/slots")
