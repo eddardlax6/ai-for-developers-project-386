@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 )
@@ -116,6 +117,24 @@ func (s *Store) AddBooking(booking Booking, now time.Time) (Booking, error) {
 	s.bookings = append(s.bookings, booking)
 	s.busy = append(s.busy, interval)
 	return booking, nil
+}
+
+/*
+UpcomingBookings возвращает предстоящие записи для списка владельца — те, что ещё не закончились:
+endsAt строго позже now, поэтому идущая прямо сейчас встреча считается предстоящей.
+Записи отсортированы по возрастанию времени начала; пустой список — пустой срез, не nil.
+*/
+func (s *Store) UpcomingBookings(now time.Time) []Booking {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	bookings := make([]Booking, 0, len(s.bookings))
+	for _, booking := range s.bookings {
+		if booking.EndsAt.After(now) {
+			bookings = append(bookings, booking)
+		}
+	}
+	slices.SortStableFunc(bookings, func(a, b Booking) int { return a.StartsAt.Compare(b.StartsAt) })
+	return bookings
 }
 
 // hasBooking вызывается под блокировкой записи.
