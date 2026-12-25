@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import {
+  addDays,
   addMinutes,
   chooseDay,
   createMeetingType,
@@ -141,4 +142,19 @@ test("форма гостя показывает ошибки у полей и �
   await page.getByLabel("Email").fill(`${"anna".repeat(100)}@example.com`);
   await page.getByRole("button", { name: "Записаться" }).click();
   await expect(page.getByRole("status")).toContainText("вы записаны");
+});
+
+test("после московской полуночи окно записи сдвигается без перезагрузки", async ({ page, request }) => {
+  const id = uniqueId("midnight");
+  await createMeetingType(request, { id, title: "Звонок", description: "Обсуждение", durationMinutes: 30 });
+  const today = moscowDate(new Date());
+  const yesterday = addDays(today, -1);
+  await page.clock.install({ time: new Date(`${yesterday}T23:59:30+03:00`) });
+  await page.goto(`/booking?type=${id}`);
+  const days = page.getByRole("group", { name: "День встречи" }).locator("time");
+  await expect(days.first()).toHaveAttribute("datetime", yesterday);
+  await page.clock.fastForward(31000);
+  await expect(days.first()).toHaveAttribute("datetime", today);
+  await expect(days.last()).toHaveAttribute("datetime", addDays(today, 13));
+  await expect(page.locator(".days button[aria-pressed=true] time")).toHaveAttribute("datetime", today);
 });

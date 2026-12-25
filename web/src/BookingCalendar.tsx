@@ -44,24 +44,35 @@ function groupByDay(slots: Slot[]): Map<string, Slot[]> {
 }
 
 export function BookingCalendar({ meetingTypeId }: { meetingTypeId: string | null }) {
-  const [days] = useState(() => bookingWindow());
+  const [days, setDays] = useState(() => bookingWindow());
   const [selectedDay, setSelectedDay] = useState(days[0]);
   const [chosenStart, setChosenStart] = useState<string | null>(null);
   const [guest, setGuest] = useState<Guest>(EMPTY_GUEST);
   const [state, setState] = useState<BookingState>({ status: "loading" });
   const [outcome, setOutcome] = useState<Outcome>({ status: "idle" });
 
-  const load = useCallback(
-    async (id: string): Promise<BookingState> => {
-      try {
-        const booking = await fetchBooking(id, days);
-        return booking ? { status: "ready", ...booking } : { status: "missing" };
-      } catch (error) {
-        return error instanceof ApiError && error.status === 404 ? { status: "missing" } : { status: "failed" };
-      }
-    },
-    [days],
-  );
+  const refreshWindow = useCallback(() => {
+    const next = bookingWindow();
+    if (!next.includes(selectedDay)) {
+      setSelectedDay(next[0]);
+      setChosenStart(null);
+    }
+    setDays(next);
+  }, [selectedDay]);
+
+  useEffect(() => {
+    if (outcome.status === "booked") return;
+    const checkDate = () => {
+      if (moscowDate(new Date()) !== days[0]) refreshWindow();
+    };
+    const midnight = Date.parse(`${days[1]}T00:00:00+03:00`);
+    const timer = window.setTimeout(checkDate, Math.max(0, midnight - Date.now()));
+    document.addEventListener("visibilitychange", checkDate);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", checkDate);
+    };
+  }, [days, outcome.status, refreshWindow]);
 
   useEffect(() => {
     if (!meetingTypeId) {
@@ -69,13 +80,20 @@ export function BookingCalendar({ meetingTypeId }: { meetingTypeId: string | nul
       return;
     }
     let cancelled = false;
-    load(meetingTypeId).then((next) => {
-      if (!cancelled) setState(next);
-    });
+    fetchBooking(meetingTypeId, days).then(
+      (booking) => {
+        if (cancelled) return;
+        setState(booking ? { status: "ready", ...booking } : { status: "missing" });
+      },
+      (error) => {
+        if (cancelled) return;
+        setState(error instanceof ApiError && error.status === 404 ? { status: "missing" } : { status: "failed" });
+      },
+    );
     return () => {
       cancelled = true;
     };
-  }, [meetingTypeId, load]);
+  }, [meetingTypeId, days]);
 
   const slotsByDay = useMemo(
     () => (state.status === "ready" ? groupByDay(state.slots) : new Map<string, Slot[]>()),
@@ -94,10 +112,10 @@ export function BookingCalendar({ meetingTypeId }: { meetingTypeId: string | nul
   }
 
   // Время успели занять: показываем объяснение, сбрасываем выбор и обновляем список свободных времён.
-  async function handleUnavailable(id: string) {
+  function handleUnavailable() {
     setOutcome({ status: "unavailable" });
     setChosenStart(null);
-    setState(await load(id));
+    refreshWindow();
   }
 
   if (state.status === "loading") {
@@ -181,7 +199,7 @@ export function BookingCalendar({ meetingTypeId }: { meetingTypeId: string | nul
           guest={guest}
           onGuestChange={setGuest}
           onBooked={(confirmation) => setOutcome({ status: "booked", confirmation })}
-          onUnavailable={() => handleUnavailable(state.meetingType.id)}
+          onUnavailable={handleUnavailable}
           onMissing={() => setState({ status: "missing" })}
         />
       )}
