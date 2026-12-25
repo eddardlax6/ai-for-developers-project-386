@@ -23,10 +23,10 @@ var guestEmailPattern = regexp.MustCompile(`^[^@\s]+@[^@\s]+\.[^@\s]+$`)
 
 // createBookingRequest — тело POST /api/bookings. Поля-указатели отличают отсутствующее поле от пустого.
 type createBookingRequest struct {
-	MeetingTypeID *string `json:"meetingTypeId"`
-	StartsAt      *string `json:"startsAt"`
-	GuestName     *string `json:"guestName"`
-	GuestEmail    *string `json:"guestEmail"`
+	MeetingTypeID *string
+	StartsAt      *string
+	GuestName     *string
+	GuestEmail    *string
 }
 
 /*
@@ -35,7 +35,12 @@ decodeCreateBookingRequest разбирает тело строго по кон�
 */
 func decodeCreateBookingRequest(w http.ResponseWriter, r *http.Request) (createBookingRequest, error) {
 	var request createBookingRequest
-	if err := decodeStrict(w, r, maxCreateBookingBody, &request); err != nil {
+	if err := decodeStrict(w, r, maxCreateBookingBody, map[string]any{
+		"meetingTypeId": &request.MeetingTypeID,
+		"startsAt":      &request.StartsAt,
+		"guestName":     &request.GuestName,
+		"guestEmail":    &request.GuestEmail,
+	}); err != nil {
 		return request, err
 	}
 	if request.MeetingTypeID == nil || request.StartsAt == nil || request.GuestName == nil || request.GuestEmail == nil {
@@ -107,13 +112,18 @@ func handleCreateBooking(w http.ResponseWriter, r *http.Request, store *Store, n
 			fmt.Sprintf("Тип встречи с идентификатором «%s» не найден", booking.MeetingTypeID), nil)
 		return
 	}
+	duration, fits := meetingType.slotDuration()
+	if !fits {
+		writeSlotUnavailable(w)
+		return
+	}
 	booking.MeetingTypeTitle = meetingType.Title
-	booking.EndsAt = booking.StartsAt.Add(time.Duration(meetingType.DurationMinutes) * time.Minute)
+	booking.EndsAt = booking.StartsAt.Add(duration)
 
 	// Хранилище проверяет доступность интервала и сохраняет запись атомарно; единственная ошибка — ErrSlotUnavailable.
 	stored, err := store.AddBooking(booking, now())
 	if errors.Is(err, ErrSlotUnavailable) {
-		writeError(w, http.StatusConflict, "SLOT_UNAVAILABLE", "Выбранное время недоступно для записи. Выберите другое время.", nil)
+		writeSlotUnavailable(w)
 		return
 	}
 	writeJSON(w, http.StatusCreated, bookingConfirmation{
@@ -124,4 +134,8 @@ func handleCreateBooking(w http.ResponseWriter, r *http.Request, store *Store, n
 		EndsAt:           stored.EndsAt,
 		GuestName:        stored.GuestName,
 	})
+}
+
+func writeSlotUnavailable(w http.ResponseWriter) {
+	writeError(w, http.StatusConflict, "SLOT_UNAVAILABLE", "Выбранное время недоступно для записи. Выберите другое время.", nil)
 }

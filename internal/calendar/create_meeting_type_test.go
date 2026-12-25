@@ -198,6 +198,7 @@ func TestCreateMeetingTypeRejectsBodyOutsideContract(t *testing.T) {
 		{"not JSON", `not json`},
 		{"empty body", ``},
 		{"JSON array", `[]`},
+		{"wrong field case", `{"ID":"intro","title":"Знакомство","description":"Обсудим задачу","durationMinutes":30}`},
 		{"unknown field", `{"id":"intro","title":"Знакомство","description":"Обсудим задачу","durationMinutes":30,"color":"red"}`},
 		{"missing id", `{"title":"Знакомство","description":"Обсудим задачу","durationMinutes":30}`},
 		{"missing title", `{"id":"intro","description":"Обсудим задачу","durationMinutes":30}`},

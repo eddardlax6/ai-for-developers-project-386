@@ -29,10 +29,10 @@ var meetingTypeIDPattern = regexp.MustCompile(fmt.Sprintf(`^[A-Za-z0-9][A-Za-z0-
 
 // createMeetingTypeRequest — тело POST /api/event-types. Поля-указатели отличают отсутствующее поле от нулевого значения.
 type createMeetingTypeRequest struct {
-	ID              *string `json:"id"`
-	Title           *string `json:"title"`
-	Description     *string `json:"description"`
-	DurationMinutes *int32  `json:"durationMinutes"`
+	ID              *string
+	Title           *string
+	Description     *string
+	DurationMinutes *int32
 }
 
 /*
@@ -41,7 +41,12 @@ decodeCreateMeetingTypeRequest разбирает тело строго по к�
 */
 func decodeCreateMeetingTypeRequest(w http.ResponseWriter, r *http.Request) (createMeetingTypeRequest, error) {
 	var request createMeetingTypeRequest
-	if err := decodeStrict(w, r, maxCreateMeetingTypeBody, &request); err != nil {
+	if err := decodeStrict(w, r, maxCreateMeetingTypeBody, map[string]any{
+		"id":              &request.ID,
+		"title":           &request.Title,
+		"description":     &request.Description,
+		"durationMinutes": &request.DurationMinutes,
+	}); err != nil {
 		return request, err
 	}
 	if request.ID == nil || request.Title == nil || request.Description == nil || request.DurationMinutes == nil {

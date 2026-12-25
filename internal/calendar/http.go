@@ -29,18 +29,26 @@ type apiError struct {
 // errBodyOutsideContract — тело запроса не разбирается как объявленная модель: ответ 400 без ошибок полей.
 var errBodyOutsideContract = errors.New("request body does not match the contract")
 
-/*
-decodeStrict разбирает тело запроса в структуру-указатель строго по контракту: не JSON, неизвестное поле,
-тело длиннее limit или лишний объект после тела дают errBodyOutsideContract. Обязательность полей
-проверяет вызывающий — он знает, какие поля обязательны.
-*/
-func decodeStrict(w http.ResponseWriter, r *http.Request, limit int64, target any) error {
+func decodeStrict(w http.ResponseWriter, r *http.Request, limit int64, fields map[string]any) error {
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(target); err != nil {
+	token, err := decoder.Token()
+	if err != nil || token != json.Delim('{') {
 		return errBodyOutsideContract
 	}
-	// После объекта в теле ничего не должно быть: второй вызов Decode обязан встретить конец ввода.
+	for decoder.More() {
+		key, err := decoder.Token()
+		name, ok := key.(string)
+		if err != nil || !ok || fields[name] == nil {
+			return errBodyOutsideContract
+		}
+		if err := decoder.Decode(fields[name]); err != nil {
+			return errBodyOutsideContract
+		}
+		delete(fields, name)
+	}
+	if token, err := decoder.Token(); err != nil || token != json.Delim('}') || len(fields) != 0 {
+		return errBodyOutsideContract
+	}
 	if decoder.Decode(new(json.RawMessage)) != io.EOF {
 		return errBodyOutsideContract
 	}

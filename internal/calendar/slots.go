@@ -85,8 +85,20 @@ func handleListAvailableSlots(w http.ResponseWriter, r *http.Request, store *Sto
 		return
 	}
 
-	slots := availableSlots(from, to, time.Duration(meetingType.DurationMinutes)*time.Minute, now(), store.BusyIntervals())
+	duration, fits := meetingType.slotDuration()
+	if !fits {
+		writeJSON(w, http.StatusOK, []Slot{})
+		return
+	}
+	slots := availableSlots(from, to, duration, now(), store.BusyIntervals())
 	writeJSON(w, http.StatusOK, slots)
+}
+
+func (m MeetingType) slotDuration() (time.Duration, bool) {
+	if m.DurationMinutes <= 0 || m.DurationMinutes > (workEndHour-workStartHour)*60 {
+		return 0, false
+	}
+	return time.Duration(m.DurationMinutes) * time.Minute, true
 }
 
 // parseDate разбирает дату YYYY-MM-DD и возвращает полночь этого дня по Москве.

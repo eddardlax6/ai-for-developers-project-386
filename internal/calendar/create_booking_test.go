@@ -10,6 +10,8 @@ import (
 	"testing"
 )
 
+const concurrentRequests = 20
+
 /*
 bookingConfirmationBody повторяет модель BookingConfirmation контракта, не опираясь на типы сервера.
 В модели нет guestEmail: декодирование запрещает неизвестные поля, поэтому email гостя в ответе будет замечен.
@@ -290,6 +292,7 @@ func TestCreateBookingRejectsBodyOutsideContract(t *testing.T) {
 		{"not JSON", `not json`},
 		{"empty body", ``},
 		{"JSON array", `[]`},
+		{"wrong field case", `{"meetingTypeId":"consultation","startsAt":"2026-01-16T07:00:00Z","GUESTNAME":"Анна","guestEmail":"anna@example.com"}`},
 		{"unknown field", `{"meetingTypeId":"consultation","startsAt":"2026-01-16T07:00:00Z","guestName":"Анна","guestEmail":"anna@example.com","phone":"+7"}`},
 		{"missing meetingTypeId", `{"startsAt":"2026-01-16T07:00:00Z","guestName":"Анна","guestEmail":"anna@example.com"}`},
 		{"missing startsAt", `{"meetingTypeId":"consultation","guestName":"Анна","guestEmail":"anna@example.com"}`},
@@ -417,11 +420,10 @@ func TestCreateBookingAllowsOnlyOneOfConcurrentOverlappingRequests(t *testing.T)
 		Двадцать одновременных запросов на пересекающиеся интервалы: половина на 10:00, половина на 10:15
 		(обе «Консультации» по часу перекрываются). Успех возможен ровно один.
 	*/
-	const requests = 20
 	start := make(chan struct{})
-	codes := make(chan int, requests)
+	codes := make(chan int, concurrentRequests)
 	var wg sync.WaitGroup
-	for i := 0; i < requests; i++ {
+	for i := 0; i < concurrentRequests; i++ {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
@@ -444,7 +446,7 @@ func TestCreateBookingAllowsOnlyOneOfConcurrentOverlappingRequests(t *testing.T)
 	for code := range codes {
 		counts[code]++
 	}
-	if counts[http.StatusCreated] != 1 || counts[http.StatusConflict] != requests-1 || len(counts) != 2 {
+	if counts[http.StatusCreated] != 1 || counts[http.StatusConflict] != concurrentRequests-1 || len(counts) != 2 {
 		t.Fatalf("exactly one request must succeed, the rest get 409: %v", counts)
 	}
 	// В списке слотов занят ровно один интервал: 10:00–11:00 или 10:15–11:15.
@@ -480,4 +482,17 @@ func jsonStrings(t *testing.T, document string) []string {
 	}
 	walk(value)
 	return found
+}
+
+func TestMeetingLongerThanWorkdayHasNoSlotsOrBookings(t *testing.T) {
+	for _, minutes := range []int{541, 307445735} {
+		meeting := consultation
+		meeting.DurationMinutes = minutes
+		handler := catalogWith(t, meeting)
+		slots := decodeSlots(t, listSlots(t, handler, meeting.ID, "2026-01-16", "2026-01-16"))
+		if len(slots) != 0 {
+			t.Errorf("%d minutes: got %d slots, want none", minutes, len(slots))
+		}
+		assertSlotUnavailable(t, createBooking(t, handler, bookingJSON(meeting.ID, "2026-01-16T07:00:00Z", "Анна", "anna@example.com")))
+	}
 }
