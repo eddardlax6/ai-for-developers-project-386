@@ -3,4 +3,10 @@
 # с авторизацией аккаунта Render). Проектный файл действует только для доверенных
 # проектов (trusted projects) — иначе добавьте тот же раздел в ~/.codex/config.toml.
 [mcp_servers.render]
-url = "https://mcp.render.com/mcp"
+url = "https://mcp.render.com"
+
+# Сервер авторизации Render не регистрирует клиентов динамически, поэтому нужен
+# предзарегистрированный идентификатор из документации Render. Это публичное
+# значение, не секрет. Адрес колбэка Codex подставит по умолчанию.
+[mcp_servers.render.oauth]
+client_id = "codex"

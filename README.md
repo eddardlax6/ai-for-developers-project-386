@@ -66,7 +66,7 @@ Email гостя видит только владелец: гостевые ст
 
 ### Подключение Render MCP
 
-MCP-сервер Render (`https://mcp.render.com/mcp`) даёт агенту инструменты для работы с сервисами Render: создавать сервисы, передеплоить, смотреть логи и метрики. Вход выполняется по OAuth через браузер с аккаунтом Render — ключи и токены в репозитории не хранятся, в конфигурации только адрес сервера.
+MCP-сервер Render (`https://mcp.render.com/mcp`) даёт агенту инструменты для работы с сервисами Render: создавать сервисы, передеплоить, смотреть логи и метрики. Вход выполняется по OAuth через браузер с аккаунтом Render. Ключей и токенов в репозитории нет — в конфигурации адрес сервера и идентификатор клиента OAuth (`claude` для Claude Code — из официального плагина Render, `codex` для Codex — из документации Render). Идентификатор обязателен, потому что сервер авторизации Render не регистрирует клиентов динамически — без него Claude Code отвечает `Incompatible auth server: does not support dynamic client registration`. Токены входа агенты хранят локально у себя, в репозиторий они не попадают.
 
 Codex — файл `.codex/config.toml` в корне репозитория (действует для доверенных проектов; иначе тот же раздел добавляют в `~/.codex/config.toml`):
 
@@ -84,15 +84,18 @@ Claude Code — файл `.mcp.json` в корне репозитория:
   "mcpServers": {
     "render": {
       "type": "http",
-      "url": "https://mcp.render.com/mcp"
+      "url": "https://mcp.render.com/mcp",
+      "oauth": {
+        "clientId": "claude"
+      }
     }
   }
 }
 ```
 
-При первом запуске Claude Code спросит разрешение на сервер из `.mcp.json`. Вход по OAuth — команда `/mcp` в сессии, сервер `render`, «Authenticate», либо `claude mcp login render` в терминале. Альтернатива — официальный плагин Render: `/plugin install render@claude-plugins-official`.
+При первом запуске Claude Code спросит разрешение на сервер из `.mcp.json`. Вход по OAuth — команда `/mcp` в сессии, сервер `render`, «Authenticate», либо `claude mcp login render` в терминале. Альтернатива без проектного файла — официальный плагин Render: `/plugin install render@claude-plugins-official`, затем `/reload-plugins`.
 
-Для неинтерактивных сред (CI, роботы) Render предлагает API-ключ — тогда ключ хранят только локально и в репозиторий не коммитят. После входа укажите агенту рабочее пространство Render, например: «Set my Render workspace to <имя>» — каждое действие MCP выполняется в выбранном workspace.
+Для неинтерактивных сред (CI, роботы) Render принимает API-ключ вместо OAuth. Ключ создают в Account Settings, и он открывает агенту доступ только к тем рабочему пространству и правам, которые выбраны при создании. Ключ хранят только локально и в репозиторий не коммитят: Claude Code — `claude mcp add --transport http render https://mcp.render.com/mcp --header "Authorization: Bearer <YOUR_API_KEY>"`, Codex — тот же раздел `[mcp_servers.render]` с `http_headers = { Authorization = "Bearer <YOUR_API_KEY>" }` в `~/.codex/config.toml`. После входа укажите агенту рабочее пространство Render, например: «Set my Render workspace to <имя>» — каждое действие MCP выполняется в выбранном workspace.
 
 ---
 
