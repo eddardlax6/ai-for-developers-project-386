@@ -1,0 +1,6 @@
+# Render MCP — управление сервисами Render из Codex. Ключей и токенов в файле нет:
+# вход выполняется по OAuth командой `codex mcp login render` (открывается браузер
+# с авторизацией аккаунта Render). Проектный файл действует только для доверенных
+# проектов (trusted projects) — иначе добавьте тот же раздел в ~/.codex/config.toml.
+[mcp_servers.render]
+url = "https://mcp.render.com/mcp"
