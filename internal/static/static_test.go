@@ -13,8 +13,10 @@ import (
 	"github.com/eddardlax6/ai-for-developers-project-386/internal/static"
 )
 
-// writeSite создаёт каталог сборки с файлами вида "index.html" → содержимое;
-// имя с завершающим слэшем создаёт пустой каталог.
+/*
+writeSite создаёт каталог сборки с файлами вида "index.html" → содержимое;
+имя с завершающим слэшем создаёт пустой каталог.
+*/
 func writeSite(t *testing.T, files map[string]string) string {
 	t.Helper()
 	dir := t.TempDir()

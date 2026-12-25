@@ -23,8 +23,10 @@ var pages = map[string]string{
 	"/booking":  "booking.html",
 }
 
-// contentTypes закрепляют типы файлов сборки, чтобы системный mime.types
-// хоста или образа на них не влиял.
+/*
+contentTypes закрепляют типы файлов сборки, чтобы системный mime.types
+хоста или образа на них не влиял.
+*/
 var contentTypes = map[string]string{
 	".html":  "text/html",
 	".css":   "text/css",
@@ -43,9 +45,11 @@ type site struct {
 	api http.Handler
 }
 
-// New возвращает обработчик, который отдаёт собранный фронтенд из dir, а запросы
-// с путём /api/… передаёт api: маршруты API имеют приоритет над файлами каталога.
-// Ошибка — если dir не существует или это не каталог.
+/*
+New возвращает обработчик, который отдаёт собранный фронтенд из dir, а запросы
+с путём /api/… передаёт api: маршруты API имеют приоритет над файлами каталога.
+Ошибка — если dir не существует или это не каталог.
+*/
 func New(dir string, api http.Handler) (http.Handler, error) {
 	info, err := os.Stat(dir)
 	if err != nil {
@@ -77,8 +81,10 @@ func (s *site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.serveFile(w, r, file)
 		return
 	}
-	// path.Clean убирает «..», поэтому выйти за пределы /assets/ нельзя.
-	// Имена файлов содержат хеш содержимого — их можно кэшировать навсегда.
+	/*
+		path.Clean убирает «..», поэтому выйти за пределы /assets/ нельзя.
+		Имена файлов содержат хеш содержимого — их можно кэшировать навсегда.
+	*/
 	if asset := path.Clean("/" + r.URL.Path); strings.HasPrefix(asset, "/assets/") {
 		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 		s.serveFile(w, r, strings.TrimPrefix(asset, "/"))

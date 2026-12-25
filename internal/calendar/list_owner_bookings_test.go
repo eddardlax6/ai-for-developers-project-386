@@ -55,8 +55,10 @@ func TestListOwnerBookingsReturnsEmptyArrayWhenStoreHasNoBookings(t *testing.T) 
 func TestListOwnerBookingsReturnsBookingsOfEveryTypeSortedByStart(t *testing.T) {
 	handler := catalogWith(t, consultation, intro)
 
-	// Записи создаются не в хронологическом порядке: сначала вторник 20 января, затем пятница 16 января.
-	// Идентификаторы генерирует сервер — берём их из подтверждений.
+	/*
+		Записи создаются не в хронологическом порядке: сначала вторник 20 января, затем пятница 16 января.
+		Идентификаторы генерирует сервер — берём их из подтверждений.
+	*/
 	boris := decodeConfirmation(t, createBooking(t, handler, bookingJSON("consultation", "2026-01-20T09:00:00Z", "Борис", "boris@example.com")))
 	anna := decodeConfirmation(t, createBooking(t, handler, bookingJSON("consultation", "2026-01-16T07:00:00Z", "Анна", "anna@example.com")))
 	vera := decodeConfirmation(t, createBooking(t, handler, bookingJSON("intro", "2026-01-16T08:00:00Z", "Вера", "vera@example.com")))
